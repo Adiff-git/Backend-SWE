@@ -27,6 +27,10 @@ public interface OrderRepository extends JpaRepository<Order,Long>, OrderPageRep
     @Query("SELECT o FROM Order o WHERE o.customerId=:owner AND o.id=:id")
     Optional<Order> findOwnedForUpdate(@Param("owner") Long owner, @Param("id") Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT o FROM Order o WHERE o.id=:id")
+    Optional<Order> findForAdminUpdate(@Param("id") Long id);
+
     @Query(value = "SELECT set_config('lock_timeout', :duration, TRUE)", nativeQuery = true)
     String setLockTimeout(@Param("duration") String duration);
 }
