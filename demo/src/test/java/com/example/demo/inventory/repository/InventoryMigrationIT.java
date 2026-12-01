@@ -58,7 +58,7 @@ class InventoryMigrationIT {
     private void migrateInventory() {
         Flyway.configure().dataSource(source).load().migrate();
         saleSchemaInstalled=true;
-        assertThat(jdbc.queryForObject("SELECT MAX(version::INTEGER) FROM flyway_schema_history WHERE success", Integer.class)).isEqualTo(33);
+        assertThat(jdbc.queryForObject("SELECT MAX(version::INTEGER) FROM flyway_schema_history WHERE success", Integer.class)).isEqualTo(35);
     }
 
     private long balance() {

@@ -17,10 +17,10 @@ public class CatalogSecurityConfiguration {
 			CatalogSecurityProblemHandler problemHandler,
             com.example.demo.auth.security.CurrentStateJwtConverter converter) throws Exception {
 		http
-			.securityMatcher("/api/products", "/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**")
+			.securityMatcher("/api/products", "/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/customers", "/api/admin/customers/**")
 			.cors(org.springframework.security.config.Customizer.withDefaults())
 			// The planned catalog API uses Bearer credentials, not cookie authentication.
-			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**"))
+			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/customers", "/api/admin/customers/**"))
 			.authorizeHttpRequests(authorize -> authorize
                 .requestMatchers(HttpMethod.GET, "/api/admin/inventory/variants",
                         "/api/admin/inventory/variants/{id}", "/api/admin/inventory/variants/{id}/history")
@@ -28,9 +28,10 @@ public class CatalogSecurityConfiguration {
                 .requestMatchers(HttpMethod.POST, "/api/admin/inventory/variants/{id}/replenishments",
                         "/api/admin/inventory/variants/{id}/corrections")
                     .access((authentication, context) -> administrator(authentication.get()))
-                .requestMatchers(HttpMethod.GET, "/api/admin/orders", "/api/admin/orders/{orderId}")
+                .requestMatchers(HttpMethod.GET, "/api/admin/orders", "/api/admin/orders/{orderId}",
+                        "/api/admin/customers", "/api/admin/customers/{customerId}")
                     .access((authentication, context) -> administrator(authentication.get()))
-                .requestMatchers(HttpMethod.PATCH, "/api/admin/orders/{orderId}/status")
+                .requestMatchers(HttpMethod.PATCH, "/api/admin/orders/{orderId}/status", "/api/admin/customers/{customerId}/status")
                     .access((authentication, context) -> administrator(authentication.get()))
                 .requestMatchers("/api/admin/catalog", "/api/admin/catalog/**")
                     .access((authentication, context) -> administrator(authentication.get()))

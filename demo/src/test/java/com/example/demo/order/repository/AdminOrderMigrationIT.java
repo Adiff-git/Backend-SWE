@@ -42,7 +42,7 @@ class AdminOrderMigrationIT {
             var balances = jdbc.queryForList("SELECT * FROM inventory_balances");
             var history = jdbc.queryForList("SELECT * FROM flyway_schema_history ORDER BY installed_rank");
 
-            Flyway.configure().dataSource(source).load().migrate();
+            assertThat(Flyway.configure().dataSource(source).target("33").load().migrate().migrationsExecuted).isOne();
 
             assertThat(jdbc.queryForMap("SELECT * FROM orders WHERE id=?", id)).isEqualTo(order);
             assertThat(jdbc.queryForList("SELECT * FROM order_items WHERE order_id=?", id)).isEqualTo(items);

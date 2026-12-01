@@ -1,0 +1,7 @@
+# Plan
+
+Use the existing Admin security chain and current JWT converter. Customer DTO projections use an effective-role exclusion and a single consistent read snapshot. Exact lookup on normalized username/email reuses their indexes. Bounded same-direction joinedAt/id ordering reuses a new index. Detail projects only the fields in the API.
+
+Use UserService.getUserEntityForUpdate before checking role and source state. Reuse the AuthSessionService ordered revocation under the existing User → sessions ordering. Store the account change, session revocation reason and audit in a single READ COMMITTED transaction. Add the eligibility check after Checkout's existing User lock on the fresh path. Keep profile update conformant with the same lock, and preserve prior migrations. Constitution review covers domain packages, transaction boundaries, additive schema, security and disposable PostgreSQL tests.
+
+T006 reuses the current controller, auth chain and locked User transaction. The request is a closed union of the original suspension shape and an explicit reactivation shape. A prior case reference fences stale retries while the account lock orders status changes. Use ordered revocation for any still-unrevoked legacy sessions before reopening access. V35 extends V34 without editing it, permits multiple suspension cycles, and stores reactivation audit separately with immutable rows. Test fresh migration, V34 upgrade with existing audit, both concurrent mutations and a failing commit.

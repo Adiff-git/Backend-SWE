@@ -14,6 +14,7 @@ public interface AuthSessionService {
     void createCredential(AuthenticationSession session,byte[] hash,Instant now);
     void consume(RefreshCredential credential,Instant now);
     void revoke(AuthenticationSession session,Instant now,String reason);
+    void revokeForAccountSuspension(Long userId, Instant now);
     void revokeAll(Long userId,Instant now);
     List<Long> findExpiredOwners(Instant deadline,int limit);
     void purgeExpired(Long owner,Instant deadline);

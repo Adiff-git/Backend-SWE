@@ -32,7 +32,7 @@ public class ApiErrorFactory {
         // The existing global cart advice delegates other domains' media errors here.
         if (failure instanceof org.springframework.web.HttpMediaTypeNotSupportedException
                 && path != null && (path.equals("/api/me/orders") || path.startsWith("/api/me/orders/")
-                        || path.startsWith("/api/admin/orders/")))
+                        || path.startsWith("/api/admin/orders/") || path.startsWith("/api/admin/customers/")))
             return create(415,"Unsupported request media type",path,Map.of());
         if(failure instanceof ApplicationException app) {
             ApiError error=create(app.getStatus(),app.getMessage(),path,Map.of());

@@ -1,0 +1,7 @@
+# Repository audit and clarification
+
+Baseline 3064eeb matches the GitHub Feature 3 branch and contains V31–V33. User records preserve account identity and status. V6 normalizes username/email and defines assigned roles and permissions. Protect ADMIN both as a role and when ROLE_ADMIN is supplied as an effective permission. Profile edits acquire the same User row lock and expose no status field. Address, Order, Checkout, Reviews, Wishlist, Cart, Behavior, Vouchers, Auth, Media and Admin Order audit reference users directly or through owning records. Inventory allocations reference orders and items. Recommendations use current JWT and customer identity.
+
+Password login and verified-email/Google session issuance lock User before issuing a session. Refresh resolves routing hints then locks User, session and credential and revalidates ACTIVE. CurrentStateJwtConverter checks the live session and current ACTIVE account. Password changes also lock User first. Checkout already locks User before creating a fresh order but must check the locked status to prevent an already-admitted request from creating a new order after suspension. A receipt replay does not create a new order.
+
+PA4 UC-048 v1.2 requires verification for reactivation. The owner explicitly selected option A, administrator-performed external identity verification followed by a recorded attestation and case reference. Existing online proof flows are outside this change.
