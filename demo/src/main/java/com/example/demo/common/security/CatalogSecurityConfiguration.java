@@ -17,7 +17,7 @@ public class CatalogSecurityConfiguration {
 			CatalogSecurityProblemHandler problemHandler,
             com.example.demo.auth.security.CurrentStateJwtConverter converter) throws Exception {
 		http
-			.securityMatcher("/api/products", "/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/customers", "/api/admin/customers/**")
+			.securityMatcher("/api/products", "/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/customers", "/api/admin/customers/**", "/api/admin/sales", "/api/admin/sales/**")
 			.cors(org.springframework.security.config.Customizer.withDefaults())
 			// The planned catalog API uses Bearer credentials, not cookie authentication.
 			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/customers", "/api/admin/customers/**"))
@@ -29,7 +29,7 @@ public class CatalogSecurityConfiguration {
                         "/api/admin/inventory/variants/{id}/corrections")
                     .access((authentication, context) -> administrator(authentication.get()))
                 .requestMatchers(HttpMethod.GET, "/api/admin/orders", "/api/admin/orders/{orderId}",
-                        "/api/admin/customers", "/api/admin/customers/{customerId}")
+                        "/api/admin/customers", "/api/admin/customers/{customerId}", "/api/admin/sales/overview")
                     .access((authentication, context) -> administrator(authentication.get()))
                 .requestMatchers(HttpMethod.PATCH, "/api/admin/orders/{orderId}/status", "/api/admin/customers/{customerId}/status")
                     .access((authentication, context) -> administrator(authentication.get()))

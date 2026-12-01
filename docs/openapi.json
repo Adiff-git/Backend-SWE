@@ -12,6 +12,7 @@
     }
   ],
   "tags": [
+    {"name": "Admin Sales", "description": "UC-030 read-only completed-order sales analytics"},
     {"name": "Admin Customers", "description": "UC-048 customer access administration"},
     {"name": "Admin Orders", "description": "UC-044 current-session administrative order processing"},
     {
@@ -85,6 +86,154 @@
     }
   ],
   "paths": {
+    "/api/admin/sales/overview": {
+      "get": {
+        "tags": [
+          "Admin Sales"
+        ],
+        "summary": "Read product sales overview",
+        "operationId": "getAdminSalesOverview",
+        "description": "Reports order placement, completion and cancellation by their own event times. Completed order value is stored payable VND. Payment settlement is unavailable. Product merchandise values use historical line totals before order-level voucher allocation. Product filters apply only to the ranked page.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Inclusive start with explicit offset and up to microsecond precision. Supply both bounds or neither. Default is UTC midnight 29 days ago."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Exclusive end. Default is request time. The interval may cover at most 366 intersecting UTC dates."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "units",
+                "value"
+              ],
+              "default": "units"
+            },
+            "description": "Descending primary metric, descending other metric, ascending product UUID."
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Current product category filter for ranked rows."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "description": "Literal case-insensitive substring of displayed order-time snapshot, for ranked rows."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Zero-based product page. page × size must be at most 10,000."
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Maximum ranked products per page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consistent sales overview.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSalesOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or repeated parameters.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Current active JWT session required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/customers": {
       "get": {
         "tags": [
@@ -8390,6 +8539,221 @@
       }
     },
     "schemas": {
+      "AdminSalesPeriod": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "timezone"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timezone": {
+            "type": "string",
+            "const": "UTC"
+          }
+        }
+      },
+      "AdminSalesUnlinkedProducts": {
+        "type": "object",
+        "required": [
+          "unitsSold",
+          "merchandiseSalesValue"
+        ],
+        "properties": {
+          "unitsSold": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exact count. Use lossless integer decoding."
+          },
+          "merchandiseSalesValue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          }
+        }
+      },
+      "AdminSalesDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "completedOrders",
+          "completedOrderValue",
+          "unitsSold"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "completedOrders": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "completedOrderValue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "unitsSold": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exact count. Use lossless integer decoding."
+          }
+        }
+      },
+      "AdminSalesProduct": {
+        "type": "object",
+        "required": [
+          "productId",
+          "productNameSnapshot",
+          "status",
+          "onHand",
+          "unitsSold",
+          "merchandiseSalesValue"
+        ],
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productNameSnapshot": {
+            "type": "string"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "UNPUBLISHED",
+              "ARCHIVED",
+              null
+            ]
+          },
+          "onHand": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Sum of current stock on linked live variant balances, including disabled variants. Null when there are no live variants or a balance is unavailable."
+          },
+          "unitsSold": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exact count. Use lossless integer decoding."
+          },
+          "merchandiseSalesValue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          }
+        }
+      },
+      "AdminSalesProductPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSalesProduct"
+            },
+            "maxItems": 100
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          }
+        }
+      },
+      "AdminSalesOverview": {
+        "type": "object",
+        "required": [
+          "period",
+          "asOf",
+          "ordersPlaced",
+          "completedOrders",
+          "cancelledOrders",
+          "completedOrderValue",
+          "completedUnitsSold",
+          "unlinkedProducts",
+          "dailyTrend",
+          "topProducts"
+        ],
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/AdminSalesPeriod"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ordersPlaced": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "completedOrders": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "cancelledOrders": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "completedOrderValue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "completedUnitsSold": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exact count. Use lossless integer decoding."
+          },
+          "unlinkedProducts": {
+            "$ref": "#/components/schemas/AdminSalesUnlinkedProducts"
+          },
+          "dailyTrend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSalesDay"
+            },
+            "maxItems": 366
+          },
+          "topProducts": {
+            "$ref": "#/components/schemas/AdminSalesProductPage"
+          }
+        }
+      },
       "AdminCustomerSummary": {
         "type": "object",
         "required": [
