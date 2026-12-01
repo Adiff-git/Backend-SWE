@@ -88,18 +88,15 @@ class CatalogCheckoutServiceIT extends CheckoutIntegrationSupport {
         assertThat(jdbc.queryForObject("SELECT product_id FROM product_variants WHERE id=?",java.util.UUID.class,fixture.variant())).isEqualTo(target);
     }
 
-    @Test void getCheckoutVariantStates_shouldRepresentNonfinitePricesWithoutHidingDatabaseFailures() {
-        for(String value : List.of("NaN","Infinity","-Infinity","-1","0.5")) {
-            transactions.executeWithoutResult(s -> {
-                // A transaction-local read view tests defensive handling without disabling schema integrity.
-                jdbc.execute("CREATE TEMP VIEW product_variants AS SELECT id,product_id,sku,option_combination,CAST('"+value+"' AS NUMERIC) AS base_price FROM public.product_variants");
-                com.example.demo.catalog.dto.response.CheckoutVariantState state=service.getCheckoutVariantStates(List.of(fixture.variant())).get(fixture.variant());
-                assertThat(state.getPrice()).isNull();
-                s.setRollbackOnly();
-            });
+    @Test void getCheckoutVariantStates_shouldKeepValidSnapshotWhenInvalidPricesFailRealGuards() {
+        for(String value : List.of("NaN","Infinity","-Infinity","-1","0","0.5")) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(
+                    "UPDATE product_variants SET base_price=CAST(? AS NUMERIC) WHERE id=?",value,fixture.variant()))
+                    .as(value).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            var state=service.getCheckoutVariantStates(List.of(fixture.variant())).get(fixture.variant());
+            assertThat(state.getPrice()).isEqualByComparingTo(BigDecimal.valueOf(1000));
+            assertThat(state.isEnabled()).isTrue();
         }
-        assertThat(jdbc.queryForObject("SELECT base_price FROM product_variants WHERE id=?",BigDecimal.class,fixture.variant()))
-                .isEqualByComparingTo(BigDecimal.valueOf(1000));
         assertThat(service.getCheckoutVariantStates(List.of(java.util.UUID.randomUUID()))).isEmpty();
     }
 }

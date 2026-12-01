@@ -24,13 +24,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class ProductCatalogConverter {
 
-    public ProductDetail toPreparedDetail(Product product,List<com.example.demo.catalog.repository.CatalogDetailVariantRow> rows,
-            List<ProductImage> images,Map<UUID,String> urls,
+    public ProductDetail toPreparedDetail(com.example.demo.catalog.repository.CatalogPublicViews.Product product,List<com.example.demo.catalog.repository.CatalogDetailVariantRow> rows,
+            List<com.example.demo.catalog.repository.CatalogPublicViews.Image> images,Map<UUID,String> urls,
             Map<UUID,com.example.demo.inventory.dto.response.InventoryAvailability> availability,
             List<com.example.demo.catalog.dto.response.OptionDimension> dimensions,
             Map<UUID,com.example.demo.catalog.dto.response.VariantPricing> prices,
             com.example.demo.catalog.dto.response.ProductPriceRange range) {
-        ProductDetail header=toDetail(product,List.of(),images,urls,availability,dimensions,prices,range);
+
         List<VariantSummary> summaries=rows.stream().map(row -> {
             var state=row.pricing();
             Map<String,String> selection=row.canonicalLabels().entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
@@ -38,8 +38,25 @@ public class ProductCatalogConverter {
             return new VariantSummary(state.variantId(),state.sku(),state.options(),prices.get(state.variantId()).getEffectivePrice(),
                     row.specifications(),availability.get(state.variantId()),selection,prices.get(state.variantId()));
         }).toList();
-        return new ProductDetail(header.getId(),header.getName(),header.getCategory(),header.getPrimaryImageUrl(),header.getDescription(),
-                header.getBrand(),summaries,header.getImages(),dimensions,range);
+        return toPublicDetail(product, images, urls, summaries, dimensions, range);
+    }
+
+
+    public ProductSummary toSummary(com.example.demo.catalog.repository.CatalogPublicViews.Product product,String url){
+        return new ProductSummary(product.getId(),product.getName(),new CategorySummary(product.getCategoryId(),product.getCategoryName()),url);
+    }
+
+    private ProductDetail toPublicDetail(com.example.demo.catalog.repository.CatalogPublicViews.Product product,
+            List<com.example.demo.catalog.repository.CatalogPublicViews.Image> images,Map<UUID,String> urls,
+            List<VariantSummary> choices, List<com.example.demo.catalog.dto.response.OptionDimension> dimensions,
+            com.example.demo.catalog.dto.response.ProductPriceRange range){
+        var gallery=images.stream().map(i -> new ProductImageSummary(i.getId(),urls.get(i.getId()),i.getAltText(),
+                i.getWidth(),i.getHeight(),i.getDisplayOrder(),i.getPrimaryImage())).toList();
+        String primary=images.stream().filter(com.example.demo.catalog.repository.CatalogPublicViews.Image::getPrimaryImage)
+                .map(i -> urls.get(i.getId())).findFirst().orElse(null);
+        var summary=toSummary(product,primary);
+        BrandSummary brand=product.getBrandId()==null?null:new BrandSummary(product.getBrandId(),product.getBrandCode(),product.getBrandName());
+        return new ProductDetail(summary.getId(),summary.getName(),summary.getCategory(),primary,product.getDescription(),brand,choices,gallery,dimensions,range);
     }
 
 	public ProductSummary toSummary(Product product, String primaryImageUrl) {

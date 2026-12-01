@@ -118,6 +118,10 @@ token-checked removal. Post-commit readiness/report failures do not authorize re
 
 ## Current evidence
 
+The published release evidence below covers `draft/version-1` with V1–V30.
+This branch requires a new artifact validated against V1–V36 and approved for
+the current helper.
+
 The 2026-11-28 repository-wide LF release supersedes the byte fingerprints below.
 The default is `demo-v6`, digest
 `fd81f6e0eee5b0ab8aeda6a03c6d2f7144593f044f44312c2e9abe1028e32be3`;

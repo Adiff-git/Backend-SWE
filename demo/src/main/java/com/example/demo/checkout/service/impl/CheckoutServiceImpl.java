@@ -71,7 +71,11 @@ public class CheckoutServiceImpl implements CheckoutService {
         if (existing != null) return replay(existing,request);
         if (!acquired) throw new CheckoutInProgressException();
 
-        try { users.getUserEntityForUpdate(owner); }
+        try {
+            if (users.getUserEntityForUpdate(owner).getAccountStatus() != com.example.demo.user.enums.AccountStatus.ACTIVE) {
+                throw new IdentityUnavailableException();
+            }
+        }
         catch (ResourceNotFoundException unavailable) { throw new IdentityUnavailableException(); }
         receipts.setLockTimeout(lockTimeoutMs + "ms"); // User service installs its own timeout; reapply ours.
         CheckoutAddressSnapshot address = addresses.getCheckoutAddressSnapshot(owner,request.getAddressId());

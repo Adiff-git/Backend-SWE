@@ -31,7 +31,8 @@ public class ApiErrorFactory {
     public ApiError from(Throwable failure,String path) {
         // The existing global cart advice delegates other domains' media errors here.
         if (failure instanceof org.springframework.web.HttpMediaTypeNotSupportedException
-                && path != null && (path.equals("/api/me/orders") || path.startsWith("/api/me/orders/")))
+                && path != null && (path.equals("/api/me/orders") || path.startsWith("/api/me/orders/")
+                        || path.startsWith("/api/admin/orders/") || path.startsWith("/api/admin/customers/")))
             return create(415,"Unsupported request media type",path,Map.of());
         if(failure instanceof ApplicationException app) {
             ApiError error=create(app.getStatus(),app.getMessage(),path,Map.of());
@@ -104,7 +105,7 @@ public class ApiErrorFactory {
     }
 
     /** The existing PostgreSQL driver is runtime-scoped; read its public structured fields without a new compile dependency. */
-    private String postgresConstraint(SQLException sql) {
+    String postgresConstraint(SQLException sql) {
         if (!"org.postgresql.util.PSQLException".equals(sql.getClass().getName())) return null;
         try {
             Object serverError = sql.getClass().getMethod("getServerErrorMessage").invoke(sql);

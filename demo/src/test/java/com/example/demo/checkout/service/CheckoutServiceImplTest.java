@@ -10,6 +10,8 @@ import com.example.demo.checkout.repository.CheckoutReceiptRepository;
 import com.example.demo.checkout.service.impl.CheckoutServiceImpl;
 import com.example.demo.checkout.validator.CheckoutValidator;
 import com.example.demo.order.service.OrderCreationService;
+import com.example.demo.user.entity.User;
+import com.example.demo.user.enums.AccountStatus;
 import com.example.demo.user.service.AddressService;
 import com.example.demo.user.service.UserService;
 import java.time.Clock;
@@ -52,6 +54,9 @@ class CheckoutServiceImplTest {
         com.example.demo.cart.dto.response.CheckoutCartSeed seed=new com.example.demo.cart.dto.response.CheckoutCartSeed(1L,2L,java.util.List.of(row));
         Clock clock=mock(Clock.class);
         when(receipts.tryFence(anyLong())).thenReturn(true);
+        var activeOwner = new User();
+        activeOwner.setAccountStatus(AccountStatus.ACTIVE);
+        when(users.getUserEntityForUpdate(1L)).thenReturn(activeOwner);
         when(carts.getCheckoutCartSeed(1L)).thenReturn(seed);
         when(addresses.getCheckoutAddressSnapshot(1L,1L)).thenReturn(new com.example.demo.user.dto.response.CheckoutAddressSnapshot("Recipient","0123456789","Address"));
         var at = java.time.Instant.parse("2026-11-18T03:00:00.123456Z");

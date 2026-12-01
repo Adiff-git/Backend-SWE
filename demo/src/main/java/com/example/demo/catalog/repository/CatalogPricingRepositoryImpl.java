@@ -22,7 +22,7 @@ public class CatalogPricingRepositoryImpl implements CatalogPricingRepository {
     private static final TypeReference<Map<String, String>> OPTIONS = new TypeReference<>() {};
     private static final String PRICING_SQL = """
         WITH priced AS MATERIALIZED (
-            SELECT v.id AS variant_id,p.id AS product_id,p.status,p.name,v.sku,v.option_combination::TEXT AS options,
+            SELECT v.id AS variant_id,p.id AS product_id,p.status,v.enabled,p.name,v.sku,v.option_combination::TEXT AS options,
                 CASE WHEN v.base_price >= 0 AND v.base_price NOT IN ('NaN'::NUMERIC,'Infinity'::NUMERIC,'-Infinity'::NUMERIC) AND v.base_price=TRUNC(v.base_price) THEN v.base_price END AS original,event.pricing_at,
                 catalog_effective_price_v1(v.base_price,p.sale_percentage,p.sale_enabled,p.sale_starts_at,p.sale_ends_at,event.pricing_at) AS effective,
                 catalog_active_sale_percentage_v1(p.sale_percentage,p.sale_enabled,p.sale_starts_at,p.sale_ends_at,event.pricing_at) AS percentage,
@@ -41,7 +41,7 @@ public class CatalogPricingRepositoryImpl implements CatalogPricingRepository {
         (SELECT COALESCE(JSONB_OBJECT_AGG(catalog_option_identity_v1(e.key),
             JSONB_BUILD_OBJECT('label',e.key,'value',catalog_option_identity_v1(e.value #>> '{}'),'valueLabel',e.value #>> '{}')),
             '{}'::JSONB)::TEXT FROM JSONB_EACH(v.option_combination) e) AS canonical_labels
-        ""","v.product_id=?");
+        ""","v.product_id=? AND v.enabled");
 
     @Override public List<CatalogDetailVariantRow> findProductPricedVariants(UUID product,Instant at) {
         if(at==null) throw new IllegalArgumentException("A pricing instant is required");
@@ -60,7 +60,7 @@ public class CatalogPricingRepositoryImpl implements CatalogPricingRepository {
 
     @Override
     public List<CatalogPricingRow> findPricingForProducts(Collection<UUID> ids, Instant pricingInstant) {
-        return findRows(PRICING_SQL.formatted("", "v.product_id=ANY(?)"), ids, pricingInstant);
+        return findRows(PRICING_SQL.formatted("", "v.product_id=ANY(?) AND v.enabled"), ids, pricingInstant);
     }
 
     private List<CatalogPricingRow> findRows(String sql, Collection<UUID> ids, Instant pricingInstant) {
@@ -83,6 +83,6 @@ public class CatalogPricingRepositoryImpl implements CatalogPricingRepository {
                     ProductStatus.valueOf(row.getString("status")), row.getString("name"), row.getString("sku"),
                     JSON.readValue(row.getString("options"), OPTIONS), row.getBigDecimal("original"), row.getBigDecimal("effective"),
                     row.getBigDecimal("discount"), row.getBigDecimal("percentage"),
-                    start == null ? null : start.toInstant(), end == null ? null : end.toInstant(), pricingInstant);
+                    start == null ? null : start.toInstant(), end == null ? null : end.toInstant(), pricingInstant, row.getBoolean("enabled"));
     }
 }

@@ -60,7 +60,14 @@ public class AuthSessionServiceImpl implements AuthSessionService {
         sessions.flush();
     }
     @Transactional public void revokeAll(Long owner,Instant now) {
-        for(AuthenticationSession s:sessions.findByUserIdOrderById(owner))s.revoke(now,"PASSWORD_CHANGED");
+        revokeOwnerSessions(owner, now, "PASSWORD_CHANGED");
+    }
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void revokeForAccountSuspension(Long owner, Instant now) {
+        revokeOwnerSessions(owner, now, "ACCOUNT_SUSPENDED");
+    }
+    private void revokeOwnerSessions(Long owner, Instant now, String reason) {
+        for (AuthenticationSession session : sessions.findByUserIdOrderById(owner)) session.revoke(now, reason);
         sessions.flush();
     }
     public List<Long> findExpiredOwners(Instant deadline,int limit) {

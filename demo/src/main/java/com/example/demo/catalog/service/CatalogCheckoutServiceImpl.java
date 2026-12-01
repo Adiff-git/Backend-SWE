@@ -2,7 +2,6 @@ package com.example.demo.catalog.service;
 
 import com.example.demo.catalog.dto.response.CheckoutVariantState;
 import com.example.demo.catalog.exception.CatalogConflictException;
-import com.example.demo.catalog.repository.CartVariantView;
 import com.example.demo.catalog.repository.ProductRepository;
 import com.example.demo.catalog.repository.ProductVariantRepository;
 import java.util.Collection;
@@ -50,7 +49,7 @@ public class CatalogCheckoutServiceImpl implements CatalogCheckoutService {
             if (!parentSet.contains(row.productId()) || !row.productId().equals(candidateParents.get(row.variantId()))) {
                 throw new CatalogConflictException();
             }
-            result.put(row.variantId(), new CheckoutVariantState(row.variantId(), row.productId(), row.status(),
+            result.put(row.variantId(), new CheckoutVariantState(row.variantId(), row.productId(), row.status(), row.enabled(),
                     row.effective(), row.productName(), row.sku(), row.options(), pricingConverter.toPricing(row)));
         }
         return new com.example.demo.catalog.dto.response.CheckoutCatalogView(at, result);

@@ -94,7 +94,7 @@ public class OrderRequestReader {
     }
 
     public void noBody(HttpServletRequest request) {
-        try { if (request.getInputStream().readAllBytes().length != 0) throw new InvalidOrderRequestException(); }
+        try { if (request.getInputStream().read() != -1) throw new InvalidOrderRequestException(); }
         catch (IOException invalid) { throw new InvalidOrderRequestException(); }
     }
 }

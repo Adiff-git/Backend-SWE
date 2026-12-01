@@ -23,7 +23,7 @@ METADATA_COLUMNS = {
     "source_revision", "importer_version", "importer_digest", "migration_fingerprint", "anchor_at",
     "state", "started_at", "completed_at", "resource_identity", "verification_summary", "error_code",
 }
-BASELINE_TABLES = {"roles", "permissions", "role_permissions"}
+BASELINE_TABLES = {"roles", "permissions", "role_permissions", "catalog_taxonomy_state"}
 
 
 def connect(*, maintenance: bool = False) -> psycopg.Connection:
@@ -137,6 +137,7 @@ def business_population(connection: psycopg.Connection) -> dict[str, int]:
 def validate_baseline(connection: psycopg.Connection, expected: dict[str, list[Any]], *, allow_subset: bool = True) -> None:
     queries = {
         "roles": "SELECT name FROM roles ORDER BY name",
+        "catalog_taxonomy_state": "SELECT id, version FROM catalog_taxonomy_state ORDER BY id",
         "permissions": "SELECT name FROM permissions ORDER BY name",
         "role_permissions": "SELECT r.name AS role, p.name AS permission FROM role_permissions rp "
                             "JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id "
@@ -149,7 +150,7 @@ def validate_baseline(connection: psycopg.Connection, expected: dict[str, list[A
         permitted = expected.get(table, [])
         require(isinstance(permitted, list) and all(row in permitted for row in actual)
                 and (allow_subset or len(actual)==len(permitted)),
-                "FOREIGN_BASELINE", "Roles/permissions contain rows outside the compatible migration baseline")
+                "FOREIGN_BASELINE", "Baseline tables contain rows outside the compatible migration baseline")
 
 
 def classify(connection: psycopg.Connection, artifact: dict[str, Any], importer_digest: str) -> dict[str, Any]:

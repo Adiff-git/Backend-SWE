@@ -22,9 +22,16 @@ final class CatalogSearchSql {
     private final SpecificationFilterRegistry registry;
     CatalogSearchSql(SpecificationFilterRegistry registry){this.registry=registry;}
     Statement compile(ProductSearchCriteria c,double threshold,boolean fuzzy){
+        return compile(c,threshold,fuzzy,null,null);
+    }
+    Statement recheck(ProductSearchCriteria c,double threshold,boolean fuzzy,List<java.util.UUID> productIds,List<java.util.UUID> variantIds){
+        return compile(c,threshold,fuzzy,productIds,variantIds);
+    }
+    private Statement compile(ProductSearchCriteria c,double threshold,boolean fuzzy,List<java.util.UUID> productIds,List<java.util.UUID> variantIds){
         Map<String,Object> params=new LinkedHashMap<>();
         params.put("pricingAt",c.getPricingInstant());
         List<String> where=new ArrayList<>(List.of("p.status='PUBLISHED'"));
+        if(productIds!=null){where.add("p.id IN(:recheckProducts)");params.put("recheckProducts",productIds);}
         String categoryRoot=c.getCategoryId()==null?"SELECT id FROM categories":"SELECT id FROM categories WHERE id=:category";
         if(c.getCategoryId()!=null){params.put("category",c.getCategoryId());where.add("p.category_id IN(SELECT id FROM category_scope)");}
         if(c.getBrandIds()!=null){params.put("brands",c.getBrandIds());where.add("p.brand_id IN(:brands)");}
@@ -32,16 +39,8 @@ final class CatalogSearchSql {
             WITH RECURSIVE category_scope(id) AS (
             """);
         sql.append(categoryRoot).append(" UNION SELECT c.id FROM categories c JOIN category_scope s ON c.parent_category_id=s.id),");
-        sql.append("""
-            registry_roots AS (
-                SELECT catalog_search_safe_normalize_v2(name) AS family,min(id::text)::uuid AS id FROM categories
-                WHERE catalog_search_safe_normalize_v2(name) IN ('laptop','tablet')
-                GROUP BY catalog_search_safe_normalize_v2(name) HAVING count(*)=1
-            ), registry_categories(family,id) AS (
-                SELECT family,id FROM registry_roots UNION
-                SELECT r.family,c.id FROM registry_categories r JOIN categories c ON c.parent_category_id=r.id
-                WHERE catalog_search_safe_normalize_v2(c.name)=r.family OR catalog_search_safe_normalize_v2(c.name) NOT IN ('laptop','tablet','smartphone','computer accessories','headphone & earbuds','charger & power bank','speaker','phone accessories','smartwatch')
-            ), selected_products AS MATERIALIZED (
+        sql.append(CatalogApplicabilitySql.registryCtes()).append("""
+            , selected_products AS MATERIALIZED (
                 SELECT p.id,p.category_id,p.name,catalog_search_safe_normalize_v2(p.name) AS normalized_name,
                     catalog_search_safe_normalize_v2(coalesce(b.name,'')) AS brand_name,
                     catalog_search_safe_normalize_v2(coalesce(b.code,'')) AS brand_code,p.description,p.catalog_description_tokens_v1,p.sale_percentage,p.sale_enabled,p.sale_starts_at,p.sale_ends_at
@@ -51,7 +50,7 @@ final class CatalogSearchSql {
             ,priced_variants AS MATERIALIZED (
                 SELECT v.id,v.product_id,v.sku,
                     catalog_effective_price_v1(v.base_price,p.sale_percentage,p.sale_enabled,p.sale_starts_at,p.sale_ends_at,CAST(:pricingAt AS TIMESTAMPTZ)) AS effective_price
-                FROM product_variants v JOIN selected_products p ON p.id=v.product_id
+                FROM product_variants v JOIN selected_products p ON p.id=v.product_id WHERE v.enabled=true
             )
             """);
         List<String> factViews=new ArrayList<>();
@@ -104,7 +103,7 @@ final class CatalogSearchSql {
                     +fuzzyCandidate+"))");
         }
         String unsupported=support.isEmpty()?"false":"EXISTS(SELECT 1 FROM categories WHERE id=:category) AND NOT EXISTS(SELECT 1 FROM category_scope cs WHERE "+String.join(" AND ",support)+")";
-        sql.append(", validation AS(SELECT ").append(unsupported).append(" AS unsupported),eligible_base AS MATERIALIZED(SELECT p.id AS product_id,v.id AS variant_id,v.effective_price AS display_amount,p.normalized_name FROM selected_products p LEFT JOIN priced_variants v ON v.product_id=p.id");
+        sql.append(", validation AS(SELECT ").append(unsupported).append(" AS unsupported),eligible_base AS MATERIALIZED(SELECT p.id AS product_id,v.id AS variant_id,v.effective_price AS display_amount,p.normalized_name FROM selected_products p JOIN priced_variants v ON v.product_id=p.id");
         if(!variantConditions.isEmpty()){sql.append(" WHERE ").append(String.join(" AND ",variantConditions));}sql.append(")");
         if(keyword){
             params.put("phrase",c.getKeyword().getOriginalNormalized());params.put("phraseLength",c.getKeyword().getSequence().size());if(fuzzy){params.put("threshold",threshold);}
@@ -166,6 +165,27 @@ final class CatalogSearchSql {
                 )
                 """);
         }else{sql.append(", ranked_variants AS(SELECT e.*,0 AS tier,0 AS class_sum,0 AS source_sum,0 AS similarity_sum FROM eligible_base e)");}
+        if(productIds!=null){
+            params.put("recheckVariants",variantIds);
+            sql.append("""
+                , current_ranges AS (
+                    SELECT DISTINCT ON (product_id) product_id,variant_id,display_amount
+                    FROM ranked_variants ORDER BY product_id,display_amount DESC NULLS LAST,variant_id
+                )
+                SELECT r.product_id,r.variant_id,r.display_amount,p.name,p.category_id,c.name,i.object_key,
+                    v.base_price,v.base_price-r.display_amount,
+                    catalog_active_sale_percentage_v1(p.sale_percentage,p.sale_enabled,p.sale_starts_at,p.sale_ends_at,CAST(:pricingAt AS TIMESTAMPTZ)),
+                    p.sale_starts_at,p.sale_ends_at,mx.variant_id,mx.display_amount,mv.base_price,mv.base_price-mx.display_amount
+                FROM ranked_variants r JOIN selected_products p ON p.id=r.product_id
+                JOIN categories c ON c.id=p.category_id
+                LEFT JOIN product_images i ON i.product_id=p.id AND i.active=true AND i.is_primary=true
+                JOIN product_variants v ON v.id=r.variant_id
+                JOIN current_ranges mx ON mx.product_id=r.product_id
+                JOIN product_variants mv ON mv.id=mx.variant_id
+                WHERE v.id IN(:recheckVariants) AND NOT (SELECT unsupported FROM validation)
+                """);
+            return new Statement(fuzzy ? sql.toString() : sql.toString().replace("CASE WHEN w.fuzzy THEN round(similarity(q.token,w.token)::numeric,6) ELSE 0 END", "0::numeric"),params);
+        }
         sql.append("""
             ,representatives AS(SELECT DISTINCT ON(product_id) product_id,variant_id,display_amount FROM ranked_variants ORDER BY product_id,display_amount ASC NULLS LAST,variant_id ASC NULLS LAST),
             range_maxima AS(SELECT DISTINCT ON(product_id) product_id,variant_id,display_amount FROM ranked_variants

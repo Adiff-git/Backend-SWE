@@ -3,7 +3,7 @@
   "info": {
     "title": "Backend-SWE API",
     "version": "1.3.0",
-    "description": "Source-derived current Backend-SWE contract, reviewed 2026-11-21 at draft/version-1 commit 5585ddd. Includes authentication/email/Google, profiles/addresses, search/filter/catalog/media/wishlist, behavior tracking, Inventory availability, Cart, atomic Checkout, Order history/cancellation, owned Voucher wallet, verified product reviews/ratings with optional images, and product recommendations. Inventory reservation/completion internals, admin granting/stock supply, payment, shipping-to-completed/received/failed and Voucher cancellation-quota policy do not expose new HTTP routes. Root bearer security is overridden for public operations. Authorities are current database grants, not OAuth scopes. Exact VND JSON integers may exceed JavaScript safe precision. Examples are synthetic. No runtime Swagger access or security policy is changed."
+    "description": "Source-derived current Backend-SWE contract, reviewed 2026-11-21 at draft/version-1 commit 5585ddd. Includes authentication/email/Google, profiles/addresses, search/filter/catalog/media/wishlist, behavior tracking, Inventory availability, Cart, atomic Checkout, Order history/cancellation, owned Voucher wallet, verified product reviews/ratings with optional images, and product recommendations. Inventory reservation/completion internals, admin granting, payment, shipping-to-completed/received/failed and Voucher cancellation-quota policy do not expose new HTTP routes. Root bearer security is overridden for public operations. Authorities are current database grants, not OAuth scopes. Exact VND JSON integers may exceed JavaScript safe precision. Examples are synthetic. No runtime Swagger access or security policy is changed."
   },
   "servers": [
     {
@@ -12,6 +12,9 @@
     }
   ],
   "tags": [
+    {"name": "Admin Sales", "description": "UC-030 read-only completed-order sales analytics"},
+    {"name": "Admin Customers", "description": "UC-048 customer access administration"},
+    {"name": "Admin Orders", "description": "UC-044 current-session administrative order processing"},
     {
       "name": "Authentication",
       "description": "Sessions and local credentials."
@@ -83,6 +86,1565 @@
     }
   ],
   "paths": {
+    "/api/admin/sales/overview": {
+      "get": {
+        "tags": [
+          "Admin Sales"
+        ],
+        "summary": "Read product sales overview",
+        "operationId": "getAdminSalesOverview",
+        "description": "Reports order placement, completion and cancellation by their own event times. Completed order value is stored payable VND. Payment settlement is unavailable. Product merchandise values use historical line totals before order-level voucher allocation. Product filters apply only to the ranked page.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Inclusive start with explicit offset and up to microsecond precision. Supply both bounds or neither. Default is UTC midnight 29 days ago."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Exclusive end. Default is request time. The interval may cover at most 366 intersecting UTC dates."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "units",
+                "value"
+              ],
+              "default": "units"
+            },
+            "description": "Descending primary metric, descending other metric, ascending product UUID."
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Current product category filter for ranked rows."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "description": "Literal case-insensitive substring of displayed order-time snapshot, for ranked rows."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Zero-based product page. page × size must be at most 10,000."
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Maximum ranked products per page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consistent sales overview.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSalesOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or repeated parameters.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Current active JWT session required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/customers": {
+      "get": {
+        "tags": [
+          "Admin Customers"
+        ],
+        "summary": "List customer accounts",
+        "operationId": "listAdminCustomers",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCustomerPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active current JWT session required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "description": "Exact customer ID."
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 50
+            },
+            "description": "Case-insensitive exact username."
+          },
+          {
+            "name": "email",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 254
+            },
+            "description": "Case-insensitive exact email."
+          },
+          {
+            "name": "displayName",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Exact display name."
+          },
+          {
+            "name": "phone",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "description": "Exact phone."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "INACTIVE",
+                "SUSPENDED",
+                "BANNED"
+              ]
+            },
+            "description": "Current account status."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Inclusive registration instant, maximum microsecond precision."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Exclusive registration instant, maximum microsecond precision."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Zero-based page. page × size must fit a signed 32-bit integer."
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Page size."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ],
+              "default": "newest"
+            },
+            "description": "Sort by registration time and ID."
+          }
+        ]
+      }
+    },
+    "/api/admin/customers/{customerId}": {
+      "get": {
+        "tags": [
+          "Admin Customers"
+        ],
+        "summary": "Read customer account",
+        "operationId": "getAdminCustomer",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCustomerDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active current JWT session required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/api/admin/customers/{customerId}/status": {
+      "patch": {
+        "tags": [
+          "Admin Customers"
+        ],
+        "summary": "Update customer access",
+        "operationId": "updateAdminCustomerStatus",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Status updated, or valid suspension repeat.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active current JWT session required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Invalid source state, reused verification case reference, or concurrent conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "JSON required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCustomerStatusCommand"
+              }
+            }
+          }
+        },
+        "description": "Suspends an ACTIVE customer or reactivates a SUSPENDED customer after administrator-attested external verification. Reactivation keeps previously revoked sessions revoked. Case references are trimmed and single-use per customer. A valid suspension repeat preserves the original audit. Body limit 16 KiB."
+      }
+    },
+    "/api/admin/orders": {
+      "get": {
+        "tags": [
+          "Admin Orders"
+        ],
+        "summary": "List customer orders",
+        "operationId": "listAdminOrders",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active current JWT session required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "CONFIRMED",
+                "SHIPPING",
+                "COMPLETED",
+                "CANCELLED",
+                "FAILED"
+              ]
+            },
+            "description": "Exact persisted status."
+          },
+          {
+            "name": "orderNumber",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "Exact order number."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Inclusive placement instant. Microsecond precision or coarser."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Exclusive placement instant. Microsecond precision or coarser."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ],
+              "default": "newest"
+            },
+            "description": "Sort by placement and ID in the same direction."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Zero-based page. page × size must fit a signed 32-bit integer."
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Page size."
+          }
+        ]
+      }
+    },
+    "/api/admin/orders/{orderId}": {
+      "get": {
+        "tags": [
+          "Admin Orders"
+        ],
+        "summary": "Read a customer order and its administrative transition",
+        "operationId": "getAdminOrder",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active current JWT session required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/api/admin/orders/{orderId}/status": {
+      "patch": {
+        "tags": [
+          "Admin Orders"
+        ],
+        "summary": "Cancel or complete an order",
+        "operationId": "processAdminOrder",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Order changed or valid replay.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Active current JWT session required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Invalid transition, concurrent conflict or inventory invariant.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "JSON request required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminOrderStatusCommand"
+              }
+            }
+          }
+        },
+        "description": "PENDING or CONFIRMED can be cancelled. SHIPPING can be completed. A valid repeat of the terminal target preserves stock and the first audit. The JSON body limit is 16 KiB."
+      }
+    },
+    "/api/admin/inventory/variants": {
+      "get": {
+        "operationId": "listAdminInventory",
+        "summary": "listAdminInventory",
+        "description": "Requires a current ROLE_ADMIN bearer session. Quantities are exact decimal strings.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 20,
+              "maximum": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "DRAFT",
+                  "PUBLISHED",
+                  "UNPUBLISHED",
+                  "ARCHIVED"
+                ]
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "variantId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "productId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "productName": {
+                            "type": "string"
+                          },
+                          "sku": {
+                            "type": "string"
+                          },
+                          "productStatus": {
+                            "type": "string"
+                          },
+                          "variantEnabled": {
+                            "type": "boolean"
+                          },
+                          "catalogSaleEligible": {
+                            "type": "boolean"
+                          },
+                          "onHand": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "reserved": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "available": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "stockStatus": {
+                            "enum": [
+                              "UNAVAILABLE",
+                              "OUT_OF_STOCK",
+                              "IN_STOCK"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "totalItems": {
+                      "type": "integer"
+                    },
+                    "totalPages": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Inventory variant not found"
+          }
+        }
+      }
+    },
+    "/api/admin/inventory/variants/{variantId}": {
+      "get": {
+        "operationId": "getAdminInventory",
+        "summary": "getAdminInventory",
+        "description": "Requires a current ROLE_ADMIN bearer session. Quantities are exact decimal strings.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "variantId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "productId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "productName": {
+                      "type": "string"
+                    },
+                    "sku": {
+                      "type": "string"
+                    },
+                    "productStatus": {
+                      "type": "string"
+                    },
+                    "variantEnabled": {
+                      "type": "boolean"
+                    },
+                    "catalogSaleEligible": {
+                      "type": "boolean"
+                    },
+                    "onHand": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reserved": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "available": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "stockStatus": {
+                      "enum": [
+                        "UNAVAILABLE",
+                        "OUT_OF_STOCK",
+                        "IN_STOCK"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Inventory variant not found"
+          }
+        }
+      }
+    },
+    "/api/admin/inventory/variants/{variantId}/history": {
+      "get": {
+        "operationId": "listAdminInventoryHistory",
+        "summary": "listAdminInventoryHistory",
+        "description": "Requires a current ROLE_ADMIN bearer session. Quantities are exact decimal strings.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 20,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "operationId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "variantId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "adminId": {
+                            "type": "string",
+                            "pattern": "^(0|-?[1-9][0-9]*)$"
+                          },
+                          "delta": {
+                            "type": "string",
+                            "pattern": "^(0|-?[1-9][0-9]*)$"
+                          },
+                          "onHandBefore": {
+                            "type": "string",
+                            "pattern": "^(0|-?[1-9][0-9]*)$"
+                          },
+                          "onHandAfter": {
+                            "type": "string",
+                            "pattern": "^(0|-?[1-9][0-9]*)$"
+                          },
+                          "reservedObserved": {
+                            "type": "string",
+                            "pattern": "^(0|-?[1-9][0-9]*)$"
+                          },
+                          "availableAfter": {
+                            "type": "string",
+                            "pattern": "^(0|-?[1-9][0-9]*)$"
+                          },
+                          "operationType": {
+                            "enum": [
+                              "REPLENISHMENT",
+                              "CORRECTION"
+                            ]
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "occurredAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "totalItems": {
+                      "type": "integer"
+                    },
+                    "totalPages": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Inventory variant not found"
+          }
+        }
+      }
+    },
+    "/api/admin/inventory/variants/{variantId}/replenishments": {
+      "post": {
+        "operationId": "replenishAdminInventory",
+        "summary": "replenishAdminInventory",
+        "description": "Requires a current ROLE_ADMIN bearer session. Quantities are exact decimal strings. Reusing an operation UUID with equivalent input returns the original committed response. Conflicting input returns 409.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "operationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "variantId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "adminId": {
+                      "type": "string",
+                      "pattern": "^(0|-?[1-9][0-9]*)$"
+                    },
+                    "delta": {
+                      "type": "string",
+                      "pattern": "^(0|-?[1-9][0-9]*)$"
+                    },
+                    "onHandBefore": {
+                      "type": "string",
+                      "pattern": "^(0|-?[1-9][0-9]*)$"
+                    },
+                    "onHandAfter": {
+                      "type": "string",
+                      "pattern": "^(0|-?[1-9][0-9]*)$"
+                    },
+                    "reservedObserved": {
+                      "type": "string",
+                      "pattern": "^(0|-?[1-9][0-9]*)$"
+                    },
+                    "availableAfter": {
+                      "type": "string",
+                      "pattern": "^(0|-?[1-9][0-9]*)$"
+                    },
+                    "operationType": {
+                      "enum": [
+                        "REPLENISHMENT",
+                        "CORRECTION"
+                      ]
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "occurredAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Inventory variant not found"
+          },
+          "409": {
+            "description": "Inventory state or replay conflict"
+          },
+          "415": {
+            "description": "JSON media type required"
+          },
+          "422": {
+            "description": "Invalid quantity or reason"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "operationId",
+                  "delta"
+                ],
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "delta": {
+                    "type": "string",
+                    "pattern": "^(0|-?[1-9][0-9]*)$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "At most 500 Unicode code points after trimming."
+                  }
+                }
+              },
+              "example": {
+                "operationId": "00000000-0000-4000-8000-000000000001",
+                "delta": "10",
+                "reason": "Stock count"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/inventory/variants/{variantId}/corrections": {
+      "post": {
+        "operationId": "correctAdminInventory",
+        "summary": "correctAdminInventory",
+        "description": "Requires a current ROLE_ADMIN bearer session. Quantities are exact decimal strings. Reusing an operation UUID with equivalent input returns the original committed response. Conflicting input returns 409.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "operationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "variantId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "adminId": {
+                      "type": "string",
+                      "pattern": "^(0|-?[1-9][0-9]*)$"
+                    },
+                    "delta": {
+                      "type": "string",
+                      "pattern": "^(0|-?[1-9][0-9]*)$"
+                    },
+                    "onHandBefore": {
+                      "type": "string",
+                      "pattern": "^(0|-?[1-9][0-9]*)$"
+                    },
+                    "onHandAfter": {
+                      "type": "string",
+                      "pattern": "^(0|-?[1-9][0-9]*)$"
+                    },
+                    "reservedObserved": {
+                      "type": "string",
+                      "pattern": "^(0|-?[1-9][0-9]*)$"
+                    },
+                    "availableAfter": {
+                      "type": "string",
+                      "pattern": "^(0|-?[1-9][0-9]*)$"
+                    },
+                    "operationType": {
+                      "enum": [
+                        "REPLENISHMENT",
+                        "CORRECTION"
+                      ]
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "occurredAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Inventory variant not found"
+          },
+          "409": {
+            "description": "Inventory state or replay conflict"
+          },
+          "415": {
+            "description": "JSON media type required"
+          },
+          "422": {
+            "description": "Invalid quantity or reason"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "operationId",
+                  "delta",
+                  "reason"
+                ],
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "delta": {
+                    "type": "string",
+                    "pattern": "^(0|-?[1-9][0-9]*)$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "At most 500 Unicode code points after trimming."
+                  }
+                }
+              },
+              "example": {
+                "operationId": "00000000-0000-4000-8000-000000000001",
+                "delta": "-2",
+                "reason": "Stock count"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/register": {
       "post": {
         "tags": [
@@ -6977,6 +8539,621 @@
       }
     },
     "schemas": {
+      "AdminSalesPeriod": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "timezone"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timezone": {
+            "type": "string",
+            "const": "UTC"
+          }
+        }
+      },
+      "AdminSalesUnlinkedProducts": {
+        "type": "object",
+        "required": [
+          "unitsSold",
+          "merchandiseSalesValue"
+        ],
+        "properties": {
+          "unitsSold": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exact count. Use lossless integer decoding."
+          },
+          "merchandiseSalesValue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          }
+        }
+      },
+      "AdminSalesDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "completedOrders",
+          "completedOrderValue",
+          "unitsSold"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "completedOrders": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "completedOrderValue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "unitsSold": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exact count. Use lossless integer decoding."
+          }
+        }
+      },
+      "AdminSalesProduct": {
+        "type": "object",
+        "required": [
+          "productId",
+          "productNameSnapshot",
+          "status",
+          "onHand",
+          "unitsSold",
+          "merchandiseSalesValue"
+        ],
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productNameSnapshot": {
+            "type": "string"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "UNPUBLISHED",
+              "ARCHIVED",
+              null
+            ]
+          },
+          "onHand": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Sum of current stock on linked live variant balances, including disabled variants. Null when there are no live variants or a balance is unavailable."
+          },
+          "unitsSold": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exact count. Use lossless integer decoding."
+          },
+          "merchandiseSalesValue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          }
+        }
+      },
+      "AdminSalesProductPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSalesProduct"
+            },
+            "maxItems": 100
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          }
+        }
+      },
+      "AdminSalesOverview": {
+        "type": "object",
+        "required": [
+          "period",
+          "asOf",
+          "ordersPlaced",
+          "completedOrders",
+          "cancelledOrders",
+          "completedOrderValue",
+          "completedUnitsSold",
+          "unlinkedProducts",
+          "dailyTrend",
+          "topProducts"
+        ],
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/AdminSalesPeriod"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ordersPlaced": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "completedOrders": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "cancelledOrders": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "completedOrderValue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "completedUnitsSold": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exact count. Use lossless integer decoding."
+          },
+          "unlinkedProducts": {
+            "$ref": "#/components/schemas/AdminSalesUnlinkedProducts"
+          },
+          "dailyTrend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSalesDay"
+            },
+            "maxItems": 366
+          },
+          "topProducts": {
+            "$ref": "#/components/schemas/AdminSalesProductPage"
+          }
+        }
+      },
+      "AdminCustomerSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "displayName",
+          "email",
+          "status",
+          "joinedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "SUSPENDED",
+              "BANNED"
+            ]
+          },
+          "joinedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminCustomerDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "displayName",
+          "email",
+          "status",
+          "joinedAt",
+          "phoneNumber",
+          "emailVerifiedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "SUSPENDED",
+              "BANNED"
+            ]
+          },
+          "joinedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "phoneNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "emailVerifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminCustomerPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCustomerSummary"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "AdminCustomerStatusCommand": {
+        "oneOf": [
+          {"$ref": "#/components/schemas/AdminCustomerSuspension"},
+          {"$ref": "#/components/schemas/AdminCustomerReactivation"}
+        ]
+      },
+      "AdminCustomerReactivation": {
+        "type": "object",
+        "required": ["status", "identityVerified", "verificationCaseReference"],
+        "additionalProperties": false,
+        "properties": {
+          "status": {"const": "ACTIVE"},
+          "identityVerified": {
+            "type": "boolean",
+            "const": true,
+            "description": "Administrator attests identity verification was completed through the approved external process."
+          },
+          "verificationCaseReference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Nonblank and control-free after trimming. Supply the opaque case reference, without evidence or personal identifiers."
+          }
+        }
+      },
+      "AdminCustomerSuspension": {
+        "type": "object",
+        "required": [
+          "status",
+          "reason",
+          "internalNote"
+        ],
+        "properties": {
+          "status": {
+            "const": "SUSPENDED"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "internalNote": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminOrderSecurityProblem": {
+        "type": "object",
+        "required": ["type", "title", "status", "detail"],
+        "properties": {
+          "type": {"type": "string"},
+          "title": {"type": "string"},
+          "status": {"type": "integer"},
+          "detail": {"type": "string"}
+        }
+      },
+      "AdminOrderCustomer": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AdminOrderSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "orderNumber",
+          "placedAt",
+          "status",
+          "customer",
+          "payableTotal"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "placedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "CONFIRMED",
+              "SHIPPING",
+              "COMPLETED",
+              "CANCELLED",
+              "FAILED"
+            ]
+          },
+          "customer": {
+            "$ref": "#/components/schemas/AdminOrderCustomer"
+          },
+          "payableTotal": {
+            "$ref": "#/components/schemas/SellingPrice"
+          }
+        }
+      },
+      "AdminOrderPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminOrderSummary"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "AdminOrderTransition": {
+        "type": "object",
+        "required": [
+          "actorUserId",
+          "previousStatus",
+          "newStatus",
+          "transitionedAt"
+        ],
+        "properties": {
+          "actorUserId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "previousStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "CONFIRMED",
+              "SHIPPING",
+              "COMPLETED",
+              "CANCELLED",
+              "FAILED"
+            ]
+          },
+          "newStatus": {
+            "type": "string",
+            "enum": [
+              "CANCELLED",
+              "COMPLETED"
+            ]
+          },
+          "transitionedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminOrderDetail": {
+        "type": "object",
+        "required": [
+          "customer",
+          "order",
+          "transitions"
+        ],
+        "properties": {
+          "customer": {
+            "$ref": "#/components/schemas/AdminOrderCustomer"
+          },
+          "order": {
+            "$ref": "#/components/schemas/OrderDetailResponse"
+          },
+          "transitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminOrderTransition"
+            }
+          }
+        }
+      },
+      "AdminOrderStatusCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "const": "CANCELLED"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 500,
+                "description": "Optional reason after trimming."
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "const": "COMPLETED"
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
       "RegisterRequest": {
         "type": "object",
         "properties": {

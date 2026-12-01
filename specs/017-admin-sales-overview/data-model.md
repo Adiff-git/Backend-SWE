@@ -1,0 +1,3 @@
+# Data model
+
+Read orders placed_at/status/completed_at/cancelled_at/payable_total and order_items order_id/product_id/product_name_snapshot/quantity/line_total. Product status/category and current stock are contextual attributes from products, product_variants and inventory_balances. Count with BIGINT and convert accumulated quantities and integral NUMERIC amounts losslessly. Money uses the project SellingPrice (integer amount and currency VND). No payment data exists. V36 adds partial B-tree indexes for completed_at and cancelled_at with matching terminal-status predicates. No backfill or business table data mutation.
