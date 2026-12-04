@@ -1,8 +1,8 @@
-package com.example.demo.catalog.controller;
+package com.example.demo.comparison.controller;
 
 import com.example.demo.catalog.dto.request.ProductComparisonRequest;
 import com.example.demo.catalog.dto.response.ProductComparison;
-import com.example.demo.catalog.service.ProductComparisonService;
+import com.example.demo.comparison.service.ComparisonService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 public class ProductComparisonController {
-    private final ProductComparisonService comparison;
+    private final ComparisonService comparison;
 
     @Operation(summary = "Compare two to four published products in the same subcategory",
             description = "Guest access. Variant IDs may be omitted to select the lowest-priced enabled variant.")

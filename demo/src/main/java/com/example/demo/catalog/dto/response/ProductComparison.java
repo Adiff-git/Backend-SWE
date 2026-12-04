@@ -23,8 +23,8 @@ public class ProductComparison {
         SellingPrice originalPrice;
         SellingPrice sellingPrice;
         String stockStatus;
-        BigDecimal averageRating;
-        long reviewCount;
+        @lombok.With BigDecimal averageRating;
+        @lombok.With long reviewCount;
     }
 
     @Value
