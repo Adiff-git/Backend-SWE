@@ -84,6 +84,16 @@ The primary image URL follows existing catalog signing. Its storage origin must 
 
 Replace illustrative origins with the actual deployment values. `APP_PRODUCT_DETAIL_PATH` defaults to `/products`. Base URLs accept a mount prefix such as `https://shop.example.com/store`. Use a proxy that strips the external mount before forwarding or match the mount to the Backend servlet context path. Keep `/s/*` free from authentication, bot challenges and CDN response caching. Preserve `GET` and `HEAD` and UTF-8 responses. Use trusted proxy configuration for rate limiting and keep Backend URLs independent of client-supplied headers.
 
+| Optional setting | Default | Purpose |
+| --- | --- | --- |
+| `APP_PRODUCT_DETAIL_PATH` | `/products` | Path preceding the Product UUID on the Frontend |
+| `APP_SHARE_DEFAULT_IMAGE_URL` | Empty | Absolute public fallback asset, preferably HTTPS |
+| `APP_SHARE_REQUESTS_PER_MINUTE` | 60 | Share API attempts per transport peer in a one-minute window |
+| `APP_SHARE_RESOLUTIONS_PER_MINUTE` | 600 | GET and HEAD resolution attempts per transport peer in a separate window |
+| `APP_SHARE_ADDRESS_CAPACITY` | 4096 | Tracked transport peers per window and scope. Additional peers share one overflow bucket. |
+
+The limiter runs independently on each Backend instance. A reverse proxy or corporate NAT can put multiple visitors in one peer bucket. Apply trusted per-client or global rate limits at the edge as needed. Use a stable public origin for issued URLs and preserve routing for existing links if the public origin or mount changes.
+
 After public deployment, create a link for a test Product, fetch the landing and image from outside the server network, and verify 200 HTML, Open Graph values, image MIME type and navigation without JavaScript. Submit the short URL to Meta's Sharing Debugger and use Zalo's configured Share plugin on a test device to confirm the preview. Recheck after updating the Product and after making it unavailable. Previously cached external previews may survive the change. [Meta webmaster guide](https://developers.facebook.com/documentation/sharing/webmasters)
 
 The guarded private demo bootstrap requires an artifact approved for the V1–V37 migration and current helper fingerprints. Earlier demo releases cannot initialize this branch. A standalone Backend with Flyway and a compatible PostgreSQL database can use the feature without the private artifact.

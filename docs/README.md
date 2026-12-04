@@ -97,7 +97,7 @@ Profile PUT preserves omitted fields. Any supplied email, including null/blank, 
 
 Errors have actual domain shapes: catalog plain RFC 9457 ProblemDetail, identity ProblemDetail with stable code, and legacy ApiError with timestamp/message/path/fieldErrors. Do not require extensions across every handler. CORS/framework/storage responses may differ. Shared CORS allows wildcard origin/method/header without credentials; identity chains use exact configured origins with credentials. Authorization is exposed in both; shared CORS also exposes Checkout Location.
 
-Springdoc is installed, but current deny-all fallback protects Swagger UI and `/v3/api-docs`; this standalone document does not alter runtime access. OPTIONS is infrastructure CORS handling, not another controller operation. Storage signed PUT/GET are external capability calls, not extra backend routes.
+Spring Security explicitly permits GET for Swagger UI and `/v3/api-docs`. The standalone contracts also document the response schemas. OPTIONS is infrastructure CORS handling, not another controller operation. Storage signed PUT/GET are external capability calls, not extra backend routes.
 
 ## Inventory, discount and history semantics
 
