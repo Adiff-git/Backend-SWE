@@ -134,7 +134,7 @@ The public endpoint filters published catalog rows and enabled variant ownership
 | `features/AdminVoucherManagement` | `8f0a5e9a1c2ecffddf5fca306c9076d8aa4f8717` |
 | `features/CompareProductsAndAdminVouchers` tested tip | `2ccbf275c9a7c6e1618125c8a4b3f301efd2c017` |
 
-The feature branches came from the same baseline. Both were integrated with merge commits. The comparison follow-up moved the orchestration across catalog and review to a comparison module to keep the dependency graph acyclic. It was integrated with a separate merge commit. Git resolved both features’ additions to the security configuration automatically. A report-only commit follows the tested tip. The original checkout, both feature worktrees and the combined worktree were checked for cleanliness before delivery. All commits are local. No remote refs were written, pull requests created or deployments performed.
+The feature branches came from the same baseline. Both were integrated with merge commits. The comparison follow-up moved the orchestration across catalog and review to a comparison module to keep the dependency graph acyclic. It was integrated with a separate merge commit. Git resolved both features’ additions to the security configuration automatically. A report-only commit follows the tested tip. The original checkout, both feature worktrees and the combined worktree were checked for cleanliness before delivery. The implementation phase ended with local commits. Submission verification is recorded below.
 
 ### Feature commits
 
@@ -203,3 +203,9 @@ Exact category matching was chosen over ancestor grouping because the catalog ha
 - Frontend owns LocalStorage selection, variant interaction, unavailable-value display and API integration. Backend docs include the contract and examples. Frontend runtime verification remains open.
 - Brand counts and filter options live on divergent `origin/main`. Integrating that branch requires separate review of its search behavior and merge conflicts.
 - Advanced analytics, automated campaigns, payment and refunds are outside scope.
+
+## Pull request submission verification
+
+The refreshed target `origin/draft/version-1` at `c420c4f6cab6a4b2d827830dfcfeae8428cd78e5` was already an ancestor of the combined branch. Both feature tips were present. Synchronizing was a no-op and produced no conflicts. The combined diff contains no migration changes, deleted files, or build artifacts. Brand counts and filter options remain exclusive to the divergent `origin/main` history.
+
+A fresh `bash ./mvnw clean verify` from `demo/` at `5db4d949f1dae8f5a3949bea2b970f6ec0b9d145` passed on Java 25 with Docker-backed PostgreSQL and the actual sibling AI service. Surefire passed **1,053** tests and Failsafe passed **972** tests for **2,025** total, with zero failures, errors, and skips. Existing migration regressions passed. The submission commit records these results and tracks the frontend guide, with documentation as its only change.
