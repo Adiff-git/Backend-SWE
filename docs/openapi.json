@@ -86,6 +86,856 @@
     }
   ],
   "paths": {
+    "/api/admin/vouchers": {
+      "post": {
+        "tags": [
+          "admin-voucher-controller"
+        ],
+        "summary": "Create a voucher",
+        "operationId": "createAdminVoucher",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Create a voucher",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminVoucherResponse"
+                },
+                "example": {
+                  "id": 42,
+                  "definition": {
+                    "code": "WELCOME10",
+                    "title": "Welcome voucher",
+                    "discountType": "PERCENTAGE",
+                    "discountValue": 10,
+                    "minimumSubtotal": 100000,
+                    "maximumDiscount": 50000,
+                    "enabled": true,
+                    "description": null,
+                    "validFrom": null,
+                    "validUntil": null,
+                    "globalUsageLimit": null,
+                    "perCustomerUsageLimit": null
+                  },
+                  "status": "ACTIVE",
+                  "redeemedCount": 0,
+                  "remainingGlobalUsage": null,
+                  "grantCount": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Voucher lifecycle or duplicate code/grant conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid Bearer session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin role required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminVoucherDefinition"
+              },
+              "example": {
+                "code": "WELCOME10",
+                "title": "Welcome voucher",
+                "discountType": "PERCENTAGE",
+                "discountValue": 10,
+                "minimumSubtotal": 100000,
+                "maximumDiscount": 50000,
+                "enabled": true
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "admin-voucher-controller"
+        ],
+        "summary": "List vouchers with usage",
+        "operationId": "listAdminVouchers",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List vouchers with usage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminVoucherPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": 42,
+                      "definition": {
+                        "code": "WELCOME10",
+                        "title": "Welcome voucher",
+                        "discountType": "PERCENTAGE",
+                        "discountValue": 10,
+                        "minimumSubtotal": 100000,
+                        "maximumDiscount": 50000,
+                        "enabled": true,
+                        "description": null,
+                        "validFrom": null,
+                        "validUntil": null,
+                        "globalUsageLimit": null,
+                        "perCustomerUsageLimit": null
+                      },
+                      "status": "ACTIVE",
+                      "redeemedCount": 0,
+                      "remainingGlobalUsage": null,
+                      "grantCount": 0
+                    }
+                  ],
+                  "page": 0,
+                  "size": 20,
+                  "totalElements": 1,
+                  "totalPages": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid Bearer session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin role required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Case-insensitive code or title substring"
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PERCENTAGE",
+                "FIXED_AMOUNT"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DISABLED",
+                "SCHEDULED",
+                "EXPIRED",
+                "EXHAUSTED",
+                "ACTIVE"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NEWEST",
+                "OLDEST",
+                "CODE_ASC",
+                "CODE_DESC"
+              ],
+              "default": "NEWEST"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ]
+      }
+    },
+    "/api/admin/vouchers/{id}": {
+      "get": {
+        "tags": [
+          "admin-voucher-controller"
+        ],
+        "summary": "Read voucher details",
+        "operationId": "getAdminVoucher",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read voucher details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminVoucherResponse"
+                },
+                "example": {
+                  "id": 42,
+                  "definition": {
+                    "code": "WELCOME10",
+                    "title": "Welcome voucher",
+                    "discountType": "PERCENTAGE",
+                    "discountValue": 10,
+                    "minimumSubtotal": 100000,
+                    "maximumDiscount": 50000,
+                    "enabled": true,
+                    "description": null,
+                    "validFrom": null,
+                    "validUntil": null,
+                    "globalUsageLimit": null,
+                    "perCustomerUsageLimit": null
+                  },
+                  "status": "ACTIVE",
+                  "redeemedCount": 0,
+                  "remainingGlobalUsage": null,
+                  "grantCount": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Voucher definition or customer not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid Bearer session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin role required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "admin-voucher-controller"
+        ],
+        "summary": "Update a voucher",
+        "operationId": "patchAdminVoucher",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Update a voucher",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminVoucherResponse"
+                },
+                "example": {
+                  "id": 42,
+                  "definition": {
+                    "code": "WELCOME10",
+                    "title": "Welcome voucher",
+                    "discountType": "PERCENTAGE",
+                    "discountValue": 10,
+                    "minimumSubtotal": 100000,
+                    "maximumDiscount": 50000,
+                    "enabled": true,
+                    "description": null,
+                    "validFrom": null,
+                    "validUntil": null,
+                    "globalUsageLimit": null,
+                    "perCustomerUsageLimit": null
+                  },
+                  "status": "ACTIVE",
+                  "redeemedCount": 0,
+                  "remainingGlobalUsage": null,
+                  "grantCount": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Voucher definition or customer not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Voucher lifecycle or duplicate code/grant conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid Bearer session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin role required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminVoucherPatch"
+              },
+              "example": {
+                "description": null
+              }
+            }
+          }
+        },
+        "description": "Omitted fields are preserved. Only title and description are editable after issuance or redemption.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/api/admin/vouchers/{id}/status": {
+      "patch": {
+        "tags": [
+          "admin-voucher-controller"
+        ],
+        "summary": "Activate or deactivate",
+        "operationId": "changeAdminVoucherStatus",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Activate or deactivate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminVoucherResponse"
+                },
+                "example": {
+                  "id": 42,
+                  "definition": {
+                    "code": "WELCOME10",
+                    "title": "Welcome voucher",
+                    "discountType": "PERCENTAGE",
+                    "discountValue": 10,
+                    "minimumSubtotal": 100000,
+                    "maximumDiscount": 50000,
+                    "enabled": false,
+                    "description": null,
+                    "validFrom": null,
+                    "validUntil": null,
+                    "globalUsageLimit": null,
+                    "perCustomerUsageLimit": null
+                  },
+                  "status": "DISABLED",
+                  "redeemedCount": 0,
+                  "remainingGlobalUsage": null,
+                  "grantCount": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Voucher definition or customer not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Voucher lifecycle or duplicate code/grant conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid Bearer session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin role required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminVoucherStatusRequest"
+              },
+              "example": {
+                "enabled": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/api/admin/vouchers/{id}/grants": {
+      "post": {
+        "tags": [
+          "admin-voucher-controller"
+        ],
+        "summary": "Issue to one eligible customer",
+        "operationId": "issueAdminVoucher",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Issue to one eligible customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminVoucherGrant"
+                },
+                "example": {
+                  "voucherId": 42,
+                  "walletEntitlementId": 456
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Voucher definition or customer not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Voucher lifecycle or duplicate code/grant conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid Bearer session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin role required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminVoucherGrantRequest"
+              },
+              "example": {
+                "customerId": 95
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/api/products/compare": {
+      "post": {
+        "tags": [
+          "product-comparison-controller"
+        ],
+        "summary": "Compare two to four products in the same assigned category",
+        "operationId": "compareProducts",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Compare two to four products in the same assigned category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductComparison"
+                },
+                "example": {
+                  "products": [
+                    {
+                      "productId": "11111111-1111-4111-8111-111111111111",
+                      "variantId": "33333333-3333-4333-8333-333333333333",
+                      "sku": "LAPTOP-A",
+                      "name": "Laptop A",
+                      "brand": null,
+                      "category": {
+                        "id": "55555555-5555-4555-8555-555555555555",
+                        "name": "Laptop"
+                      },
+                      "parentCategory": null,
+                      "primaryImageUrl": null,
+                      "originalPrice": {
+                        "amount": 18000000,
+                        "currency": "VND"
+                      },
+                      "sellingPrice": {
+                        "amount": 17000000,
+                        "currency": "VND"
+                      },
+                      "stockStatus": "OUT_OF_STOCK",
+                      "averageRating": null,
+                      "reviewCount": 0
+                    },
+                    {
+                      "productId": "22222222-2222-4222-8222-222222222222",
+                      "variantId": "44444444-4444-4444-8444-444444444444",
+                      "sku": "LAPTOP-B",
+                      "name": "Laptop B",
+                      "brand": null,
+                      "category": {
+                        "id": "55555555-5555-4555-8555-555555555555",
+                        "name": "Laptop"
+                      },
+                      "parentCategory": null,
+                      "primaryImageUrl": null,
+                      "originalPrice": {
+                        "amount": 18000000,
+                        "currency": "VND"
+                      },
+                      "sellingPrice": {
+                        "amount": 17000000,
+                        "currency": "VND"
+                      },
+                      "stockStatus": "OUT_OF_STOCK",
+                      "averageRating": null,
+                      "reviewCount": 0
+                    }
+                  ],
+                  "attributes": [
+                    {
+                      "key": "physical_ram",
+                      "label": "RAM",
+                      "values": [
+                        {
+                          "raw": "16000 MB",
+                          "amount": 16,
+                          "unit": "GB"
+                        },
+                        null
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Submitted bearer credentials are invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A selected public product or variant is unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductComparisonRequest"
+              },
+              "example": {
+                "items": [
+                  {
+                    "productId": "11111111-1111-4111-8111-111111111111",
+                    "variantId": "33333333-3333-4333-8333-333333333333"
+                  },
+                  {
+                    "productId": "22222222-2222-4222-8222-222222222222"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/sales/overview": {
       "get": {
         "tags": [
@@ -8539,6 +9389,551 @@
       }
     },
     "schemas": {
+      "ProductComparisonRequest": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                },
+                "variantId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "productId"
+              ]
+            },
+            "minItems": 2,
+            "maxItems": 4
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "ProductComparisonColumn": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "variantId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "parentCategory": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "primaryImageUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "originalPrice": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "sellingPrice": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "stockStatus": {
+            "type": "string",
+            "enum": [
+              "IN_STOCK",
+              "OUT_OF_STOCK",
+              "INVENTORY_UNAVAILABLE"
+            ]
+          },
+          "averageRating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reviewCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ProductComparisonAttribute": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "raw": {},
+                    "amount": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "unit": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "ProductComparison": {
+        "type": "object",
+        "properties": {
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductComparisonColumn"
+            }
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductComparisonAttribute"
+            }
+          }
+        }
+      },
+      "AdminVoucherDefinition": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z0-9_-]{1,64}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "PERCENTAGE",
+              "FIXED_AMOUNT"
+            ]
+          },
+          "discountValue": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Whole VND for fixed amounts or up to 100 with at most two decimal places for percentages."
+          },
+          "minimumSubtotal": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maximumDiscount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "validFrom": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "validUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "globalUsageLimit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "perCustomerUsageLimit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "title",
+          "discountType",
+          "discountValue",
+          "minimumSubtotal",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "AdminVoucherPatch": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z0-9_-]{1,64}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "PERCENTAGE",
+              "FIXED_AMOUNT"
+            ]
+          },
+          "discountValue": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Whole VND for fixed amounts or up to 100 with at most two decimal places for percentages."
+          },
+          "minimumSubtotal": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maximumDiscount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "validFrom": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "validUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "globalUsageLimit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "perCustomerUsageLimit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "minProperties": 1
+      },
+      "AdminVoucherStatusRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "AdminVoucherGrantRequest": {
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "customerId"
+        ],
+        "additionalProperties": false
+      },
+      "AdminVoucherResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "definition": {
+            "$ref": "#/components/schemas/AdminVoucherDefinition"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DISABLED",
+              "SCHEDULED",
+              "EXPIRED",
+              "EXHAUSTED",
+              "ACTIVE"
+            ]
+          },
+          "redeemedCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "remainingGlobalUsage": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grantCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "AdminVoucherPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminVoucherResponse"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "AdminVoucherGrant": {
+        "type": "object",
+        "properties": {
+          "voucherId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "walletEntitlementId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        }
+      },
       "AdminSalesPeriod": {
         "type": "object",
         "required": [
