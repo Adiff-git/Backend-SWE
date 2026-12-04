@@ -71,17 +71,19 @@ When `navigator.share` is available and `navigator.canShare?.({ url: shortUrl })
 
 `GET /s/{shortCode}` serves a Vietnamese HTML landing page with Open Graph title, description, current primary image when available, short canonical URL, type and Chạm Tech site name. Recipients follow the page's accessible link to Product Detail. The SPA only needs to continue serving `/products/:id`. If the Product is no longer public, the landing page responds with a generic 404 and no Product metadata. `HEAD` reports status and headers without incrementing visits.
 
-The primary image URL follows existing catalog signing. Its storage origin must be reachable by external crawlers over HTTPS. Signature expiry and social platform caches can affect delayed image fetches. Configure a public fallback asset for cases where the Backend cannot produce a usable primary image URL. The Backend does not probe image resources. Product text, HTML escaping and live metadata changes can be checked locally. Social crawlers need a reachable public HTTPS URL and image.
+The primary image URL follows existing catalog signing. Its storage origin must be reachable by external crawlers over HTTPS. Signature expiry and social platform caches can affect delayed image fetches. During its remaining lifetime, an image URL issued while a Product was public can still be used independently of the share page. Configure a public fallback asset for cases where the Backend cannot produce a usable primary image URL. The Backend does not probe image resources. Product text, HTML escaping and live metadata changes can be checked locally. Social crawlers need a reachable public HTTPS URL and image.
 
 ## Environment and routing
 
 | Environment | `APP_FRONTEND_BASE_URL` | `APP_PUBLIC_SHARE_BASE_URL` | API and routing |
 | --- | --- | --- | --- |
 | Local JVM | `http://localhost:5173` | `http://localhost:8080` | Backend at 8080 |
-| Local Docker Compose | `http://localhost:5173` | `http://localhost:18081` | Set both in `.env.local`; use the actual published port |
+| Local Docker Compose | `http://localhost:5173` | `http://localhost:18081` | Compose derives the share URL from the host port unless explicitly overridden |
 | Separate public origins | `https://shop.example.com` | `https://api.example.com` | API and `/s/*` on Backend origin |
 | One public origin | `https://shop.example.com` | `https://shop.example.com` | Send `/api/*` and `/s/*` to Backend before SPA fallback |
 
 Replace illustrative origins with the actual deployment values. `APP_PRODUCT_DETAIL_PATH` defaults to `/products`. Base URLs accept a mount prefix such as `https://shop.example.com/store`. Use a proxy that strips the external mount before forwarding or match the mount to the Backend servlet context path. Keep `/s/*` free from authentication, bot challenges and CDN response caching. Preserve `GET` and `HEAD` and UTF-8 responses. Use trusted proxy configuration for rate limiting and keep Backend URLs independent of client-supplied headers.
 
 After public deployment, create a link for a test Product, fetch the landing and image from outside the server network, and verify 200 HTML, Open Graph values, image MIME type and navigation without JavaScript. Submit the short URL to Meta's Sharing Debugger and use Zalo's configured Share plugin on a test device to confirm the preview. Recheck after updating the Product and after making it unavailable. Previously cached external previews may survive the change. [Meta webmaster guide](https://developers.facebook.com/documentation/sharing/webmasters)
+
+The guarded private demo bootstrap requires an artifact approved for the V1–V37 migration and current helper fingerprints. Earlier demo releases cannot initialize this branch. A standalone Backend with Flyway and a compatible PostgreSQL database can use the feature without the private artifact.
