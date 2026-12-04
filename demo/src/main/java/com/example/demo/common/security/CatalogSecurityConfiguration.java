@@ -36,6 +36,7 @@ public class CatalogSecurityConfiguration {
                 .requestMatchers("/api/admin/catalog", "/api/admin/catalog/**")
                     .access((authentication, context) -> administrator(authentication.get()))
 				.requestMatchers(HttpMethod.GET, "/api/products", "/api/products/{id}").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/products/compare").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/{id}/reviews", "/api/products/{id}/rating-summary").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/products/{id}/similar").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/products/{id}/images")

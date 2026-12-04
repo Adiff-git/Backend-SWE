@@ -46,7 +46,8 @@ public class OpenApiConfiguration {
                         || path.startsWith("/api/users/") || path.startsWith("/api/admin/")
                         || path.equals("/api/auth/password") || path.startsWith("/api/image-uploads");
                 item.readOperationsMap().forEach((method, operation) -> {
-                    boolean catalogWrite = path.startsWith("/api/products/") && method != PathItem.HttpMethod.GET;
+                    boolean catalogWrite = path.startsWith("/api/products/") && !path.equals("/api/products/compare")
+                            && method != PathItem.HttpMethod.GET;
                     if ((authenticatedPath || catalogWrite) && operation.getSecurity() == null) {
                         operation.addSecurityItem(new SecurityRequirement().addList("bearerAuth"));
                     }

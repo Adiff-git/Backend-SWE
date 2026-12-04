@@ -16,6 +16,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReviewStatisticsServiceImpl implements ReviewStatisticsService {
     private final ProductReviewRepository reviews;
     private final ProductCatalogService catalog;
+    @Override
+    public java.util.Map<UUID, Rating> getRatingsForPublishedProducts(java.util.Collection<UUID> products) {
+        java.util.Map<UUID, Rating> result = new java.util.HashMap<>();
+        for (ProductReviewRepository.ProductRating row : reviews.aggregateProducts(products)) {
+            result.put(row.getProductId(), new Rating(row.getReviewCount(),
+                    row.getAverageRating().setScale(2, RoundingMode.HALF_UP)));
+        }
+        return result;
+    }
+
     @Override @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ProductRatingSummary getSummary(UUID product) {
         catalog.getPublishedProductEntity(product);
