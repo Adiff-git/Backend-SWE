@@ -55,6 +55,8 @@ No endpoint request quotas, resend cooldowns or failed-proof lockouts apply. Aut
 | GET | `/api/image-uploads/{imageId}/download-url` | Bearer | 200 |
 | GET | `/api/products` | Public | 200 |
 | GET | `/api/products/{id}` | Public | 200 |
+| POST | `/api/products/{productId}/share-link` | Public, optional Bearer | 200 |
+| GET, HEAD | `/s/{shortCode}` | Public | 200 |
 | POST | `/api/products/{id}/images` | Bearer + ROLE_ADMIN | 201, 200 |
 | GET | `/api/me/wishlist` | Bearer + MANAGE_WISHLIST | 200 |
 | POST | `/api/me/wishlist/{productId}` | Bearer + MANAGE_WISHLIST | 201, 200 |
@@ -120,3 +122,7 @@ All three recommendation routes accept only one optional `limit` (1..20, default
 Run `python docs/validate_openapi.py` from the repository root. [openapi-validation.json](openapi-validation.json) records the current source/structure check: **59 controller + 2 framework operations, 55 paths, 100 schemas, 522 resolved local references, 77 current Java DTO shapes and 96 checked examples**, with 0 errors. It also checks unique operation IDs, path parameters, security scheme references, required/property consistency and bodyless 204 responses. DTO comparison excludes deliberate unwritable profile/review presence flags and the always-rejected profile email setter, and includes the nested Recommendations record.
 
 These are standard-library source/structural checks and a documented JSON Schema assertion subset, not external OpenAPI conformance validation. Existing SnakeYAML 2.6 from the Maven cache was used only to read the established search/behavior contracts; no dependency or tool was installed. No application source, runtime security, build configuration or application tests were changed/run for this documentation-only update. Historical feature contracts/evidence are preserved. The standalone OpenAPI and README are tracked; the validation helper/report remain local under the existing ignore rules. No commit or push is performed by this documentation update.
+
+## Product Sharing
+
+See the [Frontend integration guide](product-sharing/frontend-integration.md) and [OpenAPI contract](product-sharing/openapi.yaml).

@@ -17,7 +17,7 @@ public class CatalogSecurityConfiguration {
 			CatalogSecurityProblemHandler problemHandler,
             com.example.demo.auth.security.CurrentStateJwtConverter converter) throws Exception {
 		http
-			.securityMatcher("/api/products", "/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/customers", "/api/admin/customers/**", "/api/admin/sales", "/api/admin/sales/**", "/api/admin/vouchers", "/api/admin/vouchers/**")
+			.securityMatcher("/s/{shortCode}", "/api/products", "/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/customers", "/api/admin/customers/**", "/api/admin/sales", "/api/admin/sales/**", "/api/admin/vouchers", "/api/admin/vouchers/**")
 			.cors(org.springframework.security.config.Customizer.withDefaults())
 			// The planned catalog API uses Bearer credentials, not cookie authentication.
 			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/customers", "/api/admin/customers/**", "/api/admin/vouchers", "/api/admin/vouchers/**"))
@@ -42,7 +42,9 @@ public class CatalogSecurityConfiguration {
                 .requestMatchers("/api/admin/catalog", "/api/admin/catalog/**")
                     .access((authentication, context) -> administrator(authentication.get()))
 				.requestMatchers(HttpMethod.GET, "/api/products", "/api/products/{id}").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/products/compare").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/products/compare", "/api/products/{id}/share-link").permitAll()
+                .requestMatchers(HttpMethod.GET, "/s/{shortCode}").permitAll()
+                .requestMatchers(HttpMethod.HEAD, "/s/{shortCode}").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/{id}/reviews", "/api/products/{id}/rating-summary").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/products/{id}/similar").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/products/{id}/images")
