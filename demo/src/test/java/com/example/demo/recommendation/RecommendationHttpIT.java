@@ -18,6 +18,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Real socket Backend -> real uvicorn -> sklearn; isolated Testcontainers PostgreSQL. */
@@ -143,6 +145,21 @@ class RecommendationHttpIT {
     return json.readTree(response.body());
   }
 
+  private static ArrayNode withoutSigningTimestampAndSignature(JsonNode items) {
+    ArrayNode normalized = (ArrayNode) items.deepCopy();
+    for (JsonNode item : normalized) {
+      ObjectNode product = (ObjectNode) item;
+      JsonNode imageUrl = product.get("primaryImageUrl");
+      if (imageUrl != null && imageUrl.isString()) {
+        // Requests may be signed in different seconds, changing both the date and signature.
+        product.put(
+            "primaryImageUrl",
+            imageUrl.asString().replaceAll("([?&]X-Amz-(?:Date|Signature)=)[^&#]+", "$1"));
+      }
+    }
+    return normalized;
+  }
+
   long timed(String path, String token, List<Double> times) throws Exception {
     long start = System.nanoTime();
     var response = call("GET", path, token, null);
@@ -234,9 +251,9 @@ class RecommendationHttpIT {
     assertThat(store.events(other.id(), Instant.now())).isEmpty();
     var general = ok(call("GET", "/api/recommendations?limit=10", null, null));
     assertThat(general.get("items").size()).isEqualTo(10);
-    assertThat(
-            ok(call("GET", "/api/me/recommendations?limit=10", other.token(), null)).get("items"))
-        .isEqualTo(general.get("items"));
+    var coldStart = ok(call("GET", "/api/me/recommendations?limit=10", other.token(), null));
+    assertThat(withoutSigningTimestampAndSignature(coldStart.get("items")))
+        .isEqualTo(withoutSigningTimestampAndSignature(general.get("items")));
     var similar = ok(call("GET", "/api/products/" + source + "/similar?limit=10", null, null));
     assertThat(similar.get("items").size()).isEqualTo(10);
     for (var item : similar.get("items")) {
