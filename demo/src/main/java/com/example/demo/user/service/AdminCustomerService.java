@@ -66,6 +66,16 @@ public class AdminCustomerService {
         queries.recordReactivation(actor, id, at, command.verificationCaseReference());
     }
 
+    /** Must participate in the issuing transaction to serialize with account suspension. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockActiveCustomer(long id) {
+        User customer = users.getUserEntityForUpdate(id);
+        if (!queries.isCustomer(id)) throw new ResourceNotFoundException();
+        if (customer.getAccountStatus() != AccountStatus.ACTIVE) {
+            throw new AdminCustomerException(409, "Customer account is not active");
+        }
+    }
+
     private User lockCustomer(long actor, long id) {
         if (actor == id) throw new ResourceNotFoundException();
         User customer = users.getUserEntityForUpdate(id);
