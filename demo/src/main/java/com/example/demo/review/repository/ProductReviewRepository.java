@@ -12,6 +12,16 @@ public interface ProductReviewRepository extends JpaRepository<ProductReview, Lo
     long countByProductId(java.util.UUID productId);
     @Query(value = "SELECT COUNT(*) AS reviewCount, AVG(rating::NUMERIC) AS averageRating FROM product_reviews WHERE product_id=:product", nativeQuery = true)
     RatingAggregate aggregate(java.util.UUID product);
+    @Query(value = """
+        SELECT product_id AS "productId", COUNT(*) AS "reviewCount", AVG(rating::NUMERIC) AS "averageRating"
+        FROM product_reviews WHERE product_id IN (:products) GROUP BY product_id
+        """, nativeQuery = true)
+    java.util.List<ProductRating> aggregateProducts(java.util.Collection<java.util.UUID> products);
+
+    interface ProductRating extends RatingAggregate {
+        java.util.UUID getProductId();
+    }
+
     interface RatingAggregate {
         long getReviewCount();
         java.math.BigDecimal getAverageRating();

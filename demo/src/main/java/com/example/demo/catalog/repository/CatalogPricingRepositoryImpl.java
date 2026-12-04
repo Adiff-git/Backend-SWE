@@ -43,6 +43,30 @@ public class CatalogPricingRepositoryImpl implements CatalogPricingRepository {
             '{}'::JSONB)::TEXT FROM JSONB_EACH(v.option_combination) e) AS canonical_labels
         ""","v.product_id=? AND v.enabled");
 
+    private static final String COMPARISON_SQL = """
+        SELECT DISTINCT ON (product_id) *
+        FROM (%s) candidates
+        WHERE original > 0 AND effective IS NOT NULL
+        ORDER BY product_id, effective, variant_id
+        """.formatted(PRICING_SQL.formatted(",v.technical_specifications::TEXT AS specifications", """
+            p.status='PUBLISHED' AND v.enabled AND EXISTS (
+                SELECT 1 FROM UNNEST(?::UUID[],?::UUID[]) AS request(product_id,variant_id)
+                WHERE request.product_id=v.product_id
+                    AND (request.variant_id IS NULL OR request.variant_id=v.id))
+            """));
+
+    @Override
+    public List<CatalogDetailVariantRow> findComparisonVariants(Map<UUID, UUID> selections, Instant at) {
+        return jdbc.query(connection -> {
+            PreparedStatement statement = connection.prepareStatement(COMPARISON_SQL);
+            statement.setTimestamp(1, Timestamp.from(at));
+            statement.setArray(2, connection.createArrayOf("uuid", selections.keySet().toArray(UUID[]::new)));
+            statement.setArray(3, connection.createArrayOf("uuid", selections.values().toArray(UUID[]::new)));
+            return statement;
+        }, (row, number) -> new CatalogDetailVariantRow(pricingRow(row, at),
+                JSON.readValue(row.getString("specifications"), new TypeReference<Map<String, Object>>() {}), Map.of()));
+    }
+
     @Override public List<CatalogDetailVariantRow> findProductPricedVariants(UUID product,Instant at) {
         if(at==null) throw new IllegalArgumentException("A pricing instant is required");
         return jdbc.query(connection -> {

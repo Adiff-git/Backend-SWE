@@ -33,6 +33,17 @@ public interface ProductRepository extends JpaRepository<Product, UUID>, Product
             + "WHERE p.id IN :ids AND p.status=com.example.demo.catalog.entity.ProductStatus.PUBLISHED")
     List<CatalogPublicViews.Product> findPublicSummaries(@Param("ids") Collection<UUID> ids);
 
+    interface ComparisonProduct extends CatalogPublicViews.Product {
+        UUID getParentId();
+        String getParentName();
+    }
+
+    @Query("SELECT p.id AS id,p.name AS name,c.id AS categoryId,c.name AS categoryName,"
+            + "parent.id AS parentId,parent.name AS parentName,b.id AS brandId,b.code AS brandCode,b.name AS brandName "
+            + "FROM Product p JOIN p.category c LEFT JOIN c.parentCategory parent LEFT JOIN p.brand b "
+            + "WHERE p.id IN :ids AND p.status=com.example.demo.catalog.entity.ProductStatus.PUBLISHED")
+    List<ComparisonProduct> findComparisonProducts(@Param("ids") Collection<UUID> ids);
+
     @Query(value="SELECT p.id,p.name,p.description,c.id AS \"categoryId\",c.name AS \"categoryName\","
             + "b.id AS \"brandId\",b.code AS \"brandCode\",b.name AS \"brandName\" "
             + "FROM products p JOIN categories c ON c.id=p.category_id LEFT JOIN brands b ON b.id=p.brand_id "
