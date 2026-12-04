@@ -31,6 +31,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -206,11 +208,16 @@ class ProductSharingHttpIT {
     }
 
     @Test
-    void headOnRealHttpReturnsHeadersAndNoBodyOrVisit() throws Exception {
+    void realHttpPostAndHeadUseTheDocumentedContract() throws Exception {
         UUID product = published("Máy", null);
-        String code = createLink(product);
+        String backend = "http://localhost:" + port;
         try (var client = HttpClient.newHttpClient()) {
-            var uri = URI.create("http://localhost:" + port + "/s/" + code);
+            var share = client.send(HttpRequest.newBuilder(URI.create(backend + "/api/products/" + product + "/share-link"))
+                    .timeout(HTTP_TIMEOUT).POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(share.statusCode()).isEqualTo(200);
+            String code = extractCode(share.body());
+            assertThat(count(product, "share_request_count")).isEqualTo(1);
+            var uri = URI.create(backend + "/s/" + code);
             var head = client.send(HttpRequest.newBuilder(uri).timeout(HTTP_TIMEOUT)
                     .method("HEAD", HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
             assertThat(head.statusCode()).isEqualTo(200);
@@ -329,11 +336,7 @@ class ProductSharingHttpIT {
             var oldRequest = pool.submit(() -> unavailable(code));
             try {
                 assertThat(preparing.await(10, TimeUnit.SECONDS)).isTrue();
-                tx.executeWithoutResult(transaction -> {
-                    jdbc.update("DELETE FROM product_images WHERE product_id=?", product);
-                    jdbc.update("DELETE FROM product_variants WHERE product_id=?", product);
-                    jdbc.update("DELETE FROM products WHERE id=?", product);
-                });
+                tx.executeWithoutResult(transaction -> deleteCatalogFixture(product));
                 perform(post("/api/products/{id}/share-link", product)).andExpect(status().isNotFound());
                 publish(product, "Replacement", null);
                 assertThat(createLink(product)).isNotEqualTo(code);
@@ -346,12 +349,17 @@ class ProductSharingHttpIT {
                 .containsEntry("product_id", null).containsEntry("link_visit_count", 0L);
     }
 
-    @Test
-    void shareWaitsForInFlightUnpublishAndNeverCountsRejectedRequest() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shareWaitsForInFlightVisibilityChangeOrDeletion(boolean delete) throws Exception {
         UUID product = published("Hiding", null);
         try (var pool = Executors.newSingleThreadExecutor()) {
             var response = tx.execute(transaction -> {
-                jdbc.update("UPDATE products SET status='UNPUBLISHED' WHERE id=?", product);
+                if (delete) {
+                    deleteCatalogFixture(product);
+                } else {
+                    jdbc.update("UPDATE products SET status='UNPUBLISHED' WHERE id=?", product);
+                }
                 var pending = pool.submit(() -> perform(post("/api/products/{id}/share-link", product))
                         .andExpect(status().isNotFound()));
                 waitForProductReader();
@@ -360,6 +368,12 @@ class ProductSharingHttpIT {
             response.get(15, TimeUnit.SECONDS);
         }
         assertThat(countLinks(product)).isZero();
+    }
+
+    private void deleteCatalogFixture(UUID product) {
+        jdbc.update("DELETE FROM product_images WHERE product_id=?", product);
+        jdbc.update("DELETE FROM product_variants WHERE product_id=?", product);
+        jdbc.update("DELETE FROM products WHERE id=?", product);
     }
 
     private void waitForProductReader() {
