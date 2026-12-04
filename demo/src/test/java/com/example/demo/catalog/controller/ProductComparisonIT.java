@@ -8,6 +8,9 @@ import com.example.demo.catalog.CatalogFixtures;
 import com.example.demo.catalog.entity.Category;
 import com.example.demo.catalog.entity.Product;
 import com.example.demo.catalog.entity.ProductStatus;
+import com.example.demo.user.service.UserService;
+import java.time.Instant;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.List;
@@ -35,13 +38,15 @@ class ProductComparisonIT {
     @Autowired EntityManager em;
     @Autowired TransactionTemplate tx;
     @Autowired JdbcTemplate jdbc;
+    @Autowired UserService users;
+    @Autowired PasswordEncoder passwords;
     private final JsonMapper json = JsonMapper.builder().build();
 
     record ProductIds(UUID product, UUID variant) {}
 
     @AfterEach
     void clean() {
-        jdbc.execute("TRUNCATE categories CASCADE");
+        jdbc.execute("TRUNCATE users,categories CASCADE");
     }
 
     @Test
@@ -100,6 +105,33 @@ class ProductComparisonIT {
                 .andExpect(status().isNotFound());
         compare(List.of(item, Map.of("productId", second.product(), "variantId", UUID.randomUUID())))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void authenticatedCustomerCanCompareOutOfStockProductAndCannotChooseDisabledVariant() throws Exception {
+        UUID category = category("Laptop");
+        ProductIds first = product(category, ProductStatus.PUBLISHED, Map.of());
+        ProductIds second = product(category, ProductStatus.PUBLISHED, Map.of());
+        UUID disabled = tx.execute(status -> {
+            var variant = CatalogFixtures.variant(em.find(Product.class, first.product()),
+                    Map.of("choice", "disabled"), BigDecimal.valueOf(200));
+            variant.setEnabled(false);
+            em.persist(variant);
+            em.flush();
+            return variant.getId();
+        });
+        com.example.demo.fixture.inventory.InventoryFixtures.supplyStock(jdbc, first.variant(), 0);
+        String email = UUID.randomUUID() + "@example.test";
+        users.createVerifiedAccount(email, passwords.encode("Password 123"), Instant.now());
+        String authorization = mvc.perform(post("/api/auth/login").contentType("application/json")
+                .content(json.writeValueAsString(Map.of("identifier", email, "password", "Password 123"))))
+                .andExpect(status().isOk()).andReturn().getResponse().getHeader("Authorization");
+        mvc.perform(post("/api/products/compare").header("Authorization", authorization).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("items", List.of(
+                        Map.of("productId", first.product()), Map.of("productId", second.product()))))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.products[0].stockStatus").value("OUT_OF_STOCK"));
+        compare(List.of(Map.of("productId", first.product(), "variantId", disabled),
+                Map.of("productId", second.product()))).andExpect(status().isNotFound());
     }
 
     private UUID category(String name) {
