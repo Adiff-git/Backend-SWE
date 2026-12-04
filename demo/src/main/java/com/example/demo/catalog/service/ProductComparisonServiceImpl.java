@@ -15,7 +15,6 @@ import com.example.demo.catalog.repository.ProductRepository;
 import com.example.demo.catalog.repository.ProductVariantRepository;
 import com.example.demo.inventory.dto.response.InventoryAvailability;
 import com.example.demo.inventory.service.InventoryService;
-import com.example.demo.review.service.ReviewStatisticsService;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -36,7 +35,6 @@ public class ProductComparisonServiceImpl implements ProductComparisonService {
     private final ProductRepository products;
     private final ProductVariantRepository variants;
     private final InventoryService inventory;
-    private final ReviewStatisticsService reviews;
     private final VariantPricingConverter pricing;
     private final ProductComparisonConverter comparison;
     private final Clock clock;
@@ -67,7 +65,6 @@ public class ProductComparisonServiceImpl implements ProductComparisonService {
         List<CatalogDetailVariantRow> ordered = ids.stream().map(resolved::get).toList();
         Map<UUID, InventoryAvailability> stocks = inventory.getAvailability(
                 ordered.stream().map(row -> row.pricing().variantId()).toList());
-        Map<UUID, ReviewStatisticsService.Rating> ratings = reviews.getRatingsForPublishedProducts(ids);
         List<ProductComparison.Column> columns = new ArrayList<>();
         for (UUID id : ids) {
             ProductRepository.ComparisonProduct product = metadata.get(id);
@@ -75,14 +72,12 @@ public class ProductComparisonServiceImpl implements ProductComparisonService {
             UUID variant = row.pricing().variantId();
             VariantPricing price = pricing.toPricing(row.pricing());
             InventoryAvailability stock = stocks.get(variant);
-            ReviewStatisticsService.Rating rating = ratings.get(id);
             columns.add(new ProductComparison.Column(id, variant, row.pricing().sku(), product.getName(),
                     product.getBrandId() == null ? null : new BrandSummary(product.getBrandId(), product.getBrandCode(), product.getBrandName()),
                     new CategorySummary(product.getCategoryId(), product.getCategoryName()),
                     product.getParentId() == null ? null : new CategorySummary(product.getParentId(), product.getParentName()),
                     summaries.get(id).getPrimaryImageUrl(), price.getOriginalPrice(), price.getEffectivePrice(),
-                    stock == null ? null : stock.getStatus(), rating == null ? null : rating.average(),
-                    rating == null ? 0 : rating.count()));
+                    stock == null ? null : stock.getStatus(), null, 0));
         }
         return new ProductComparison(List.copyOf(columns), comparison.attributes(ordered));
     }
