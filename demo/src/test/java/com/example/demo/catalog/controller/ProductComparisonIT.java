@@ -32,6 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@org.springframework.test.context.TestPropertySource(properties = "spring.datasource.url=jdbc:tc:postgresql:17-alpine:///product_comparison")
 @Import(ProductSearchControllerIT.Storage.class)
 class ProductComparisonIT {
     @Autowired MockMvc mvc;
