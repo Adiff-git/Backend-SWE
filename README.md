@@ -2,10 +2,11 @@
 
 ## Collaborator setup
 
-This branch includes admin migrations V31–V36. The demo artifacts released for
-`draft/version-1` were approved against V1–V30. Demo setup and reset on this
-branch require an artifact prepared and approved against all 36 migrations and
-the current helper. See [the bootstrap maintainer sequence](tools/demo-bootstrap/README.md#maintainer-sequence).
+This branch includes admin migrations V31–V36 and Product Sharing migration V37.
+The published demo artifact was approved against V1–V30. Demo setup and reset
+require a newly prepared artifact approved against all 37 migrations and the
+current helper. See [the bootstrap maintainer sequence](tools/demo-bootstrap/README.md#maintainer-sequence).
+For standalone application configuration, see the [Product Sharing integration guide](docs/product-sharing/frontend-integration.md).
 
 Run the commands below from the repository root, where `compose.dev.yaml` is located.
 

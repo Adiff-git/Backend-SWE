@@ -347,8 +347,8 @@ def review_package(root: Path) -> dict:
 
 def migration_contract(directory: Path) -> dict:
     files=sorted(directory.glob('V*__*.sql'),key=lambda p:int(p.name.split('__')[0][1:]))
-    require([int(p.name.split('__')[0][1:]) for p in files] == list(range(1, 37)),
-            'MIGRATION_INCOMPATIBLE', 'Expected exactly the V1–V36 migration set')
+    require([int(p.name.split('__')[0][1:]) for p in files] == list(range(1, 38)),
+            'MIGRATION_INCOMPATIBLE', 'Expected exactly the V1–V37 migration set')
     history=[]
     for path in files:
         checksum=0

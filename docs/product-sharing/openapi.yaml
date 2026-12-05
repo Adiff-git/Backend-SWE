@@ -1,0 +1,171 @@
+openapi: 3.1.0
+info:
+  title: Chạm Tech Product Sharing
+  version: '1'
+security:
+  - {}
+  - bearerAuth: []
+paths:
+  /api/products/{productId}/share-link:
+    post:
+      operationId: getOrCreateProductShareLink
+      summary: Get or lazily create a stable Product share link
+      description: Send no request body or query parameters. Each accepted request increments the share-request counter.
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      responses:
+        '200':
+          description: Stable link for a public Product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareLink'
+        '400':
+          description: Invalid UUID or unexpected body or query parameters
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/InvalidBearer'
+        '404':
+          description: Product is absent or inaccessible
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Share request limit exceeded
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Link allocation or persistence unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /s/{shortCode}:
+    parameters:
+      - name: shortCode
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9A-Za-z]{8}$'
+    get:
+      operationId: resolveProductShareLink
+      summary: Read the social preview and Product navigation link
+      responses:
+        '200':
+          description: Product preview and navigation
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            text/html:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/InvalidBearer'
+        '404':
+          description: Generic unavailable page for invalid, unknown, or unavailable links
+          content:
+            text/html:
+              schema:
+                type: string
+        '429':
+          description: Resolution rate limit exceeded
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            text/html:
+              schema:
+                type: string
+        '503':
+          description: Resolution temporarily unavailable
+          content:
+            text/html:
+              schema:
+                type: string
+    head:
+      operationId: headProductShareLink
+      summary: Check the status and headers of a share link without counting a visit
+      responses:
+        '200':
+          description: Product is available
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+        '401':
+          description: Supplied Bearer token was rejected
+        '404':
+          description: Link or Product unavailable
+        '429':
+          description: Resolution rate limit exceeded
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+        '503':
+          description: Resolution temporarily unavailable
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  headers:
+    RetryAfter:
+      description: Whole seconds until the rate-limit window resets
+      schema:
+        type: integer
+        minimum: 1
+    NoStore:
+      schema:
+        type: string
+        const: no-store
+  responses:
+    InvalidBearer:
+      description: Supplied Bearer token was rejected
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    ShareLink:
+      type: object
+      required: [productId, shortUrl, originalUrl]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        shortUrl:
+          type: string
+          format: uri
+        originalUrl:
+          type: string
+          format: uri
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string

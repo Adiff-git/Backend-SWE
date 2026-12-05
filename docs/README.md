@@ -55,6 +55,8 @@ No endpoint request quotas, resend cooldowns or failed-proof lockouts apply. Aut
 | GET | `/api/image-uploads/{imageId}/download-url` | Bearer | 200 |
 | GET | `/api/products` | Public | 200 |
 | GET | `/api/products/{id}` | Public | 200 |
+| POST | `/api/products/{productId}/share-link` | Public, optional Bearer | 200 |
+| GET, HEAD | `/s/{shortCode}` | Public | 200 |
 | POST | `/api/products/{id}/images` | Bearer + ROLE_ADMIN | 201, 200 |
 | GET | `/api/me/wishlist` | Bearer + MANAGE_WISHLIST | 200 |
 | POST | `/api/me/wishlist/{productId}` | Bearer + MANAGE_WISHLIST | 201, 200 |
@@ -95,7 +97,7 @@ Profile PUT preserves omitted fields. Any supplied email, including null/blank, 
 
 Errors have actual domain shapes: catalog plain RFC 9457 ProblemDetail, identity ProblemDetail with stable code, and legacy ApiError with timestamp/message/path/fieldErrors. Do not require extensions across every handler. CORS/framework/storage responses may differ. Shared CORS allows wildcard origin/method/header without credentials; identity chains use exact configured origins with credentials. Authorization is exposed in both; shared CORS also exposes Checkout Location.
 
-Springdoc is installed, but current deny-all fallback protects Swagger UI and `/v3/api-docs`; this standalone document does not alter runtime access. OPTIONS is infrastructure CORS handling, not another controller operation. Storage signed PUT/GET are external capability calls, not extra backend routes.
+Spring Security explicitly permits GET for Swagger UI and `/v3/api-docs`. The standalone contracts also document the response schemas. OPTIONS is infrastructure CORS handling, not another controller operation. Storage signed PUT/GET are external capability calls, not extra backend routes.
 
 ## Inventory, discount and history semantics
 
@@ -120,3 +122,7 @@ All three recommendation routes accept only one optional `limit` (1..20, default
 Run `python docs/validate_openapi.py` from the repository root. [openapi-validation.json](openapi-validation.json) records the current source/structure check: **59 controller + 2 framework operations, 55 paths, 100 schemas, 522 resolved local references, 77 current Java DTO shapes and 96 checked examples**, with 0 errors. It also checks unique operation IDs, path parameters, security scheme references, required/property consistency and bodyless 204 responses. DTO comparison excludes deliberate unwritable profile/review presence flags and the always-rejected profile email setter, and includes the nested Recommendations record.
 
 These are standard-library source/structural checks and a documented JSON Schema assertion subset, not external OpenAPI conformance validation. Existing SnakeYAML 2.6 from the Maven cache was used only to read the established search/behavior contracts; no dependency or tool was installed. No application source, runtime security, build configuration or application tests were changed/run for this documentation-only update. Historical feature contracts/evidence are preserved. The standalone OpenAPI and README are tracked; the validation helper/report remain local under the existing ignore rules. No commit or push is performed by this documentation update.
+
+## Product Sharing
+
+See the [Frontend integration guide](product-sharing/frontend-integration.md) and [OpenAPI contract](product-sharing/openapi.yaml).
