@@ -117,7 +117,7 @@ class AdminSalesOverviewIT extends CheckoutIntegrationSupport {
         vouchers.applyVoucher(fixture.owner(), grant);
         transactions.executeWithoutResult(tx -> CheckoutFixtures.additionalItem(entities, fixture.cart(), true));
         Instant from = Instant.now().minusSeconds(2);
-        var receipt = checkout.checkout(fixture.owner(), "Sales_voucher_key_123", new CheckoutRequest(fixture.address()));
+        var receipt = checkout.checkout(fixture.owner(), "Sales_voucher_key_123", new CheckoutRequest(fixture.address(), 1L, null));
         long id = receipt.getOrder().getId();
         jdbc.update("UPDATE orders SET status='SHIPPING' WHERE id=?", id);
         completion.completeOrder(fixture.owner(), id);

@@ -48,20 +48,20 @@ class AdminCatalogFlowIT extends CheckoutIntegrationSupport {
         assertThat(publicCatalog.getProduct(product).getVariants()).hasSize(1);
         InventoryFixtures.supplyStock(jdbc,variant,8);
         carts.removeItem(fixture.owner(),fixture.item());add(variant,2);
-        var receipt=checkout.checkout(fixture.owner(),"Flow_purchase_key_123",new CheckoutRequest(fixture.address()));
+        var receipt=checkout.checkout(fixture.owner(),"Flow_purchase_key_123",new CheckoutRequest(fixture.address(), 1L, null));
         var oldItems=jdbc.queryForList("SELECT * FROM order_items WHERE order_id=?",receipt.getOrder().getId());
         var oldOrder=jdbc.queryForMap("SELECT * FROM orders WHERE id=?",receipt.getOrder().getId());
         var oldReceipt=jdbc.queryForMap("SELECT * FROM checkout_receipts WHERE order_id=?",receipt.getOrder().getId());
         var oldAllocations=jdbc.queryForList("SELECT * FROM inventory_reservations ORDER BY id");
         var oldBalances=jdbc.queryForList("SELECT * FROM inventory_balances ORDER BY id");
-        assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(2000);
+        assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(32_000);
         var current=products.get(product);
         variants.update(product,variant,new AdminVariantRequests.Patch(version(current),taxonomy(current),CatalogField.absent(),CatalogField.supplied(BigDecimal.valueOf(2500)),CatalogField.absent(),CatalogField.absent()));
         add(variant,1);
         transition(product,AdminProductRequests.Action.UNPUBLISH);
         var retained=jdbc.queryForMap("SELECT * FROM cart_items WHERE product_variant_id=?",variant);
         assertThat(carts.getCart(fixture.owner()).getItems()).anySatisfy(i->{assertThat(i.getVariantId()).isEqualTo(variant);assertThat(i.isPurchasable()).isFalse();});
-        assertThatThrownBy(()->checkout.checkout(fixture.owner(),"Flow_unavailable_key_123",new CheckoutRequest(fixture.address()))).isInstanceOf(NoEligibleCheckoutItemsException.class);
+        assertThatThrownBy(()->checkout.checkout(fixture.owner(),"Flow_unavailable_key_123",new CheckoutRequest(fixture.address(), 1L, null))).isInstanceOf(NoEligibleCheckoutItemsException.class);
         transition(product,AdminProductRequests.Action.ARCHIVE);transition(product,AdminProductRequests.Action.RESTORE);
         assertThat(products.get(product).getStatus()).isEqualTo("DRAFT");
         assertThat(publicCatalog.getProductSummaries(List.of(product))).isEmpty();
@@ -76,9 +76,9 @@ class AdminCatalogFlowIT extends CheckoutIntegrationSupport {
         assertThat(jdbc.queryForMap("SELECT * FROM checkout_receipts WHERE order_id=?",receipt.getOrder().getId())).isEqualTo(oldReceipt);
         assertThat(jdbc.queryForList("SELECT * FROM inventory_reservations ORDER BY id")).isEqualTo(oldAllocations);
         assertThat(jdbc.queryForList("SELECT * FROM inventory_balances ORDER BY id")).isEqualTo(oldBalances);
-        assertThat(checkout.checkout(fixture.owner(),"Flow_purchase_key_123",new CheckoutRequest(fixture.address()))).usingRecursiveComparison().isEqualTo(receipt);
-        var fresh=checkout.checkout(fixture.owner(),"Flow_current_key_123",new CheckoutRequest(fixture.address()));
-        assertThat(fresh.getOrder().getPayableTotal().getAmount()).isEqualTo(2500);
+        assertThat(checkout.checkout(fixture.owner(),"Flow_purchase_key_123",new CheckoutRequest(fixture.address(), 1L, null))).usingRecursiveComparison().isEqualTo(receipt);
+        var fresh=checkout.checkout(fixture.owner(),"Flow_current_key_123",new CheckoutRequest(fixture.address(), 1L, null));
+        assertThat(fresh.getOrder().getPayableTotal().getAmount()).isEqualTo(32_500);
         assertThat(jdbc.queryForObject("SELECT reserved FROM inventory_balances WHERE original_variant_id=?",Long.class,variant)).isEqualTo(3);
         assertThat(jdbc.queryForList("SELECT quantity FROM inventory_reservations WHERE state='ACTIVE' ORDER BY quantity",Integer.class)).containsExactly(1,2);
     }

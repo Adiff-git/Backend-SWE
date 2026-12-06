@@ -49,7 +49,8 @@ public class OrderConverter {
                     row.getDirectSalePercentageSnapshot(),row.getDirectSaleStartsAtSnapshot(),row.getDirectSaleEndsAtSnapshot()),row.getPricingInstantSnapshot())).toList();
         return new OrderDetailResponse(header.getId(),header.getOrderNumber(),header.getPlacedAt(),header.getStatus(),
                 header.getRecipientNameSnapshot(),header.getRecipientPhoneSnapshot(),header.getDeliveryAddressSnapshot(),rows,
-                money(header.getMerchandiseTotal()),money(header.getPayableTotal()),header.getCancelledAt(),header.getCompletedAt(),header.getCancellationReason(),money(header.getVoucherDiscount()),header.getVoucherSnapshot());
+                money(header.getMerchandiseTotal()),money(header.getPayableTotal()),header.getCancelledAt(),header.getCompletedAt(),header.getCancellationReason(),money(header.getVoucherDiscount()),header.getVoucherSnapshot(),
+                money(header.getShippingFee()),header.getPaymentMethodId(),header.getNote());
     }
 
     private SellingPrice money(BigDecimal amount) { return new SellingPrice(amount.toBigIntegerExact(),"VND"); }

@@ -47,7 +47,8 @@ public class OrderValidator {
         }
         if (!sum.equals(command.getMerchandiseTotal()) || command.getVoucherDiscount()==null || command.getPayableTotal()==null
                 || command.getVoucherDiscount().signum()<0 || command.getVoucherDiscount().compareTo(sum)>0
-                || !sum.subtract(command.getVoucherDiscount()).equals(command.getPayableTotal())
+                || command.getShippingFee()==null || command.getShippingFee().signum()<0
+                || !sum.subtract(command.getVoucherDiscount()).add(command.getShippingFee()).equals(command.getPayableTotal())
                 || (command.getVoucherSnapshot()==null && command.getVoucherDiscount().signum()!=0)) throw new InvalidOrderRequestException();
         var snapshot=command.getVoucherSnapshot();
         if(snapshot!=null && (snapshot.getWalletEntitlementId()==null || snapshot.getWalletEntitlementId()<=0

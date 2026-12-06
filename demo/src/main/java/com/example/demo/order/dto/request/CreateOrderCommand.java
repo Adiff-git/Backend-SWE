@@ -19,6 +19,9 @@ public class CreateOrderCommand {
     BigInteger voucherDiscount;
     BigInteger payableTotal;
     com.example.demo.voucher.dto.response.VoucherSnapshot voucherSnapshot;
+    BigInteger shippingFee;
+    Long paymentMethodId;
+    String note;
 
     public CreateOrderCommand(Long customerId, Instant placedAt, String name, String phone, String address,
             List<Item> items, BigInteger total) {
@@ -27,6 +30,15 @@ public class CreateOrderCommand {
     public CreateOrderCommand(Long customerId, Instant placedAt, String name, String phone, String address,
             List<Item> items, BigInteger total, BigInteger discount, BigInteger payable,
             com.example.demo.voucher.dto.response.VoucherSnapshot snapshot) {
+        this(customerId, placedAt, name, phone, address, items, total, discount, payable, snapshot, BigInteger.ZERO, null, null);
+    }
+
+    public CreateOrderCommand(Long customerId, Instant placedAt, String name, String phone, String address,
+            List<Item> items, BigInteger total, BigInteger discount, BigInteger payable,
+            com.example.demo.voucher.dto.response.VoucherSnapshot snapshot, BigInteger shippingFee, Long paymentMethodId, String note) {
+        this.shippingFee = shippingFee;
+        this.paymentMethodId = paymentMethodId;
+        this.note = note;
         this.voucherDiscount=discount;
         this.payableTotal=payable;
         this.voucherSnapshot=snapshot;

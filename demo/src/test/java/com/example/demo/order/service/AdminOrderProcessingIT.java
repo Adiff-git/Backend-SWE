@@ -105,7 +105,7 @@ class AdminOrderProcessingIT extends CheckoutIntegrationSupport {
 
     private long checkoutOrder(boolean shipping) {
         InventoryFixtures.supplyStock(jdbc, fixture.variant(), 10);
-        long id = checkout.checkout(fixture.owner(), "Admin_order_key_123", new CheckoutRequest(fixture.address())).getOrder().getId();
+        long id = checkout.checkout(fixture.owner(), "Admin_order_key_123", new CheckoutRequest(fixture.address(), 1L, null)).getOrder().getId();
         if (shipping) jdbc.update("UPDATE orders SET status='SHIPPING' WHERE id=?", id);
         assertState(id, shipping ? "SHIPPING" : "PENDING", "ACTIVE", 10, 2);
         return id;

@@ -44,7 +44,7 @@ public class OrderReadServiceImpl implements OrderReadService {
     private OrderReadSeed.Header prepareHeader(OrderReadSeed.Header row) {
         if(row.getVoucherSnapshotJson()==null) return row;
         var snapshot=json.readValue(row.getVoucherSnapshotJson(),com.example.demo.voucher.dto.response.VoucherSnapshot.class);
-        return new OrderReadSeed.Header(row.getId(),row.getOrderNumber(),row.getPlacedAt(),row.getStatus(),row.getPayableTotal(),row.getMerchandiseTotal(),row.getRecipientNameSnapshot(),row.getRecipientPhoneSnapshot(),row.getDeliveryAddressSnapshot(),row.getCancelledAt(),row.getCompletedAt(),row.getCancellationReason(),row.getVoucherDiscount(),snapshot);
+        return new OrderReadSeed.Header(row.getId(),row.getOrderNumber(),row.getPlacedAt(),row.getStatus(),row.getPayableTotal(),row.getMerchandiseTotal(),row.getRecipientNameSnapshot(),row.getRecipientPhoneSnapshot(),row.getDeliveryAddressSnapshot(),row.getCancelledAt(),row.getCompletedAt(),row.getCancellationReason(),row.getVoucherDiscount(),snapshot,null,row.getShippingFee(),row.getPaymentMethodId(),row.getNote());
     }
     private OrderReadSeed.Item prepareItem(OrderItemRepository.ItemView row) {
         Map<String, String> options = json.readValue(row.getOptionsJson(),new TypeReference<Map<String,String>>() { });

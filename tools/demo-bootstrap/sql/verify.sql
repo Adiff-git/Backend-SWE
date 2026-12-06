@@ -19,6 +19,8 @@ SELECT jsonb_build_object(
  'address_errors',(SELECT COUNT(*) FROM (SELECT u.id,COUNT(a.id) FILTER(WHERE a.is_default) n FROM users u
    LEFT JOIN addresses a ON a.user_id=u.id GROUP BY u.id) a WHERE a.n<>1),
  'order_temporal_errors',(SELECT COUNT(*) FROM orders o JOIN users u ON u.id=o.customer_id WHERE o.placed_at<u.joined_at),
+ 'historical_checkout_errors',(SELECT COUNT(*) FROM orders WHERE shipping_fee<>0 OR payment_method_id IS NOT NULL
+   OR customer_note IS NOT NULL OR payable_total<>merchandise_total-voucher_discount),
  'order_size_errors',(SELECT COUNT(*) FROM (SELECT o.id,COUNT(i.id) n,COUNT(DISTINCT i.product_variant_id) d
    FROM orders o LEFT JOIN order_items i ON i.order_id=o.id GROUP BY o.id) o WHERE n NOT BETWEEN 1 AND 4 OR n<>d),
  'price_errors',(SELECT COUNT(*) FROM order_items i JOIN orders o ON o.id=i.order_id WHERE i.pricing_instant_snapshot IS DISTINCT FROM o.placed_at
@@ -47,12 +49,12 @@ SELECT jsonb_build_object(
    +ABS(COALESCE((SELECT redeemed_count FROM vouchers WHERE code='DEMO_GLOBAL'),0)-20)
    +ABS(COALESCE((SELECT u.redeemed_count FROM voucher_customer_usages u JOIN vouchers v ON v.id=u.voucher_id
                  WHERE v.code='DEMO_CUSTOMER' AND u.customer_id=1),0)-1),
- 'sale_groups',(SELECT jsonb_build_array(COUNT(*) FILTER(WHERE p.sale_percentage IS NULL),
-   COUNT(*) FILTER(WHERE p.sale_enabled AND p.sale_starts_at<=a.anchor_at AND p.sale_ends_at>a.anchor_at),
-   COUNT(*) FILTER(WHERE p.sale_enabled AND p.sale_starts_at>a.anchor_at),
-   COUNT(*) FILTER(WHERE p.sale_enabled AND p.sale_ends_at<=a.anchor_at),
-   COUNT(*) FILTER(WHERE NOT p.sale_enabled AND p.sale_percentage IS NOT NULL))
-   FROM products p CROSS JOIN bootstrap_import_runs a WHERE a.id=1),
+ 'sale_groups',(SELECT jsonb_build_array(COUNT(*) FILTER(WHERE discount.percentage IS NULL),
+   COUNT(*) FILTER(WHERE discount.enabled AND discount.starts_at<=a.anchor_at AND discount.ends_at>a.anchor_at),
+   COUNT(*) FILTER(WHERE discount.enabled AND discount.starts_at>a.anchor_at),
+   COUNT(*) FILTER(WHERE discount.enabled AND discount.ends_at<=a.anchor_at),
+   COUNT(*) FILTER(WHERE NOT discount.enabled AND discount.percentage IS NOT NULL))
+   FROM products p LEFT JOIN direct_discounts discount ON discount.id=p.direct_discount_id CROSS JOIN bootstrap_import_runs a WHERE a.id=1),
  'stock_groups',(SELECT jsonb_build_array(COUNT(*) FILTER(WHERE stock-reserved BETWEEN 20 AND 200),
    COUNT(*) FILTER(WHERE stock-reserved BETWEEN 1 AND 5),COUNT(*) FILTER(WHERE stock=reserved)) FROM inventory_balances),
  'review_total',(SELECT COUNT(*) FROM product_reviews),

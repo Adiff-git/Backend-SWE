@@ -1,5 +1,6 @@
 package com.example.demo.cart.service;
 
+import com.example.demo.fixture.checkout.DirectDiscountFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -42,8 +43,8 @@ class CartPreparedPricingIT extends CheckoutIntegrationSupport {
             long usage = VoucherFixtures.usage(jdbc, definition, fixture.owner());
             return VoucherFixtures.grant(jdbc, definition, fixture.owner(), usage, Instant.now().minusSeconds(1));
         });
-        if (edit.equals("enabled") || edit.equals("start") || edit.equals("end")) {
-            jdbc.update("UPDATE products SET sale_percentage=20,sale_enabled=FALSE WHERE id=?", fixture.product());
+        if (!edit.equals("base")) {
+            DirectDiscountFixtures.set(jdbc, fixture.product(), 20, false);
         }
         var writeStarted = new CountDownLatch(1);
         var pendingWrite = new AtomicReference<Future<Integer>>();
@@ -72,23 +73,23 @@ class CartPreparedPricingIT extends CheckoutIntegrationSupport {
         assertThat(next.getSelectedSubtotal().getAmount()).isEqualTo(current);
         if(edit.equals("base")) {
             jdbc.update("UPDATE vouchers SET enabled=FALSE WHERE id=(SELECT voucher_id FROM voucher_entitlements WHERE id=?)",grant);
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> checkout.checkout(fixture.owner(),"Prepared_checkout_123",new com.example.demo.checkout.dto.request.CheckoutRequest(fixture.address())))
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> checkout.checkout(fixture.owner(),"Prepared_checkout_123",new com.example.demo.checkout.dto.request.CheckoutRequest(fixture.address(), 1L, null)))
                     .isInstanceOf(com.example.demo.voucher.exception.CheckoutVoucherNotApplicableException.class);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders",Integer.class)).isZero();
             jdbc.update("UPDATE vouchers SET enabled=TRUE WHERE id=(SELECT voucher_id FROM voucher_entitlements WHERE id=?)",grant);
         }
-        var purchase = checkout.checkout(fixture.owner(),"Prepared_checkout_123",new com.example.demo.checkout.dto.request.CheckoutRequest(fixture.address()));
+        var purchase = checkout.checkout(fixture.owner(),"Prepared_checkout_123",new com.example.demo.checkout.dto.request.CheckoutRequest(fixture.address(), 1L, null));
         assertThat(purchase.getOrder().getMerchandiseTotal().getAmount()).isEqualTo(current);
-        assertThat(purchase.getOrder().getPayableTotal().getAmount()).isEqualTo(current.subtract(BigInteger.TEN));
+        assertThat(purchase.getOrder().getPayableTotal().getAmount()).isEqualTo(current.subtract(BigInteger.TEN).add(BigInteger.valueOf(30_000)));
         org.mockito.Mockito.verify(pricingRows,org.mockito.Mockito.times(edit.equals("base") ? 6 : 5)).findPricedVariants(any(),any());
     }
 
     private int updatePrice(String edit, CountDownLatch writeStarted) throws SQLException {
         String sql = switch (edit) {
             case "base" -> "UPDATE product_variants SET base_price=2000 WHERE id=?";
-            case "percentage", "enabled" -> "UPDATE products SET sale_percentage=20,sale_enabled=TRUE WHERE id=?";
-            case "start" -> "UPDATE products SET sale_enabled=TRUE,sale_starts_at=CURRENT_TIMESTAMP-INTERVAL '1 hour' WHERE id=?";
-            case "end" -> "UPDATE products SET sale_enabled=TRUE,sale_ends_at=CURRENT_TIMESTAMP+INTERVAL '1 hour' WHERE id=?";
+            case "percentage", "enabled" -> "UPDATE direct_discounts SET percentage=20,enabled=TRUE WHERE id=(SELECT direct_discount_id FROM products WHERE id=?)";
+            case "start" -> "UPDATE direct_discounts SET enabled=TRUE,starts_at=CURRENT_TIMESTAMP-INTERVAL '1 hour' WHERE id=(SELECT direct_discount_id FROM products WHERE id=?)";
+            case "end" -> "UPDATE direct_discounts SET enabled=TRUE,ends_at=CURRENT_TIMESTAMP+INTERVAL '1 hour' WHERE id=(SELECT direct_discount_id FROM products WHERE id=?)";
             default -> throw new IllegalArgumentException(edit);
         };
         try (Connection connection = source.getConnection();

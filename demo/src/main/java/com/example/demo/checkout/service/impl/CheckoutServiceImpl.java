@@ -12,6 +12,8 @@ import com.example.demo.checkout.dto.response.CheckoutReceiptResponse;
 import com.example.demo.checkout.dto.response.SkippedCheckoutItem;
 import com.example.demo.checkout.entity.CheckoutReceipt;
 import com.example.demo.checkout.exception.CheckoutInProgressException;
+import com.example.demo.checkout.exception.InvalidCheckoutRequestException;
+import com.example.demo.checkout.payment.PaymentMethodCatalog;
 import com.example.demo.checkout.exception.NoEligibleCheckoutItemsException;
 import com.example.demo.checkout.repository.CheckoutReceiptRepository;
 import com.example.demo.checkout.service.CheckoutService;
@@ -25,6 +27,7 @@ import com.example.demo.user.exception.ResourceNotFoundException;
 import com.example.demo.user.service.AddressService;
 import com.example.demo.user.service.UserService;
 import jakarta.annotation.PostConstruct;
+import java.math.BigInteger;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -42,6 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CheckoutServiceImpl implements CheckoutService {
     private static final String OPERATION = "CHECKOUT";
+    private static final BigInteger SHIPPING_FEE = BigInteger.valueOf(30_000);
     private final CheckoutReceiptRepository receipts;
     private final UserService users;
     private final AddressService addresses;
@@ -54,6 +58,7 @@ public class CheckoutServiceImpl implements CheckoutService {
     private final CheckoutConverter converter;
     private final Clock clock;
     private final com.example.demo.voucher.service.VoucherService vouchers;
+    private final PaymentMethodCatalog paymentMethods;
     @Value("${checkout.lock-timeout-ms:5000}") private long lockTimeoutMs = 5000;
 
     @PostConstruct void validateConfiguration() {
@@ -79,6 +84,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         catch (ResourceNotFoundException unavailable) { throw new IdentityUnavailableException(); }
         receipts.setLockTimeout(lockTimeoutMs + "ms"); // User service installs its own timeout; reapply ours.
         CheckoutAddressSnapshot address = addresses.getCheckoutAddressSnapshot(owner,request.getAddressId());
+        if (!paymentMethods.lockActive(request.getPaymentMethodId())) throw new InvalidCheckoutRequestException();
         CheckoutCartSeed seed = carts.getCheckoutCartSeed(owner);
         var catalogView = catalog.getCheckoutCatalogView(seed.getRows().stream().map(CheckoutCartSeed.Row::getVariantId).toList());
         Map<UUID, CheckoutVariantState> states = catalogView.getStates();
@@ -112,8 +118,11 @@ public class CheckoutServiceImpl implements CheckoutService {
         List<CreateOrderCommand.Item> items = calculation.getLines().stream().map(line -> new CreateOrderCommand.Item(
                 line.getRow().getId(),line.getState().getProductId(),line.getState().getVariantId(),line.getState().getProductName(),
                 line.getState().getSku(),line.getState().getOptions(),line.getRow().getQuantity(),line.getUnitPrice(),line.getLineTotal(),line.getState().getPricing())).toList();
-        CreatedOrderSeed created = orders.createOrder(new CreateOrderCommand(owner,at,address.getRecipientName(),
-                address.getRecipientPhone(),address.getDeliveryAddress(),items,calculation.getTotal(),voucher.getDiscount(),calculation.getTotal().subtract(voucher.getDiscount()),voucher.getSnapshot()));
+        BigInteger payable = calculation.getTotal().subtract(voucher.getDiscount()).add(SHIPPING_FEE);
+        calculator.validateAmount(payable);
+        CreatedOrderSeed created = orders.createOrder(new CreateOrderCommand(owner, at, address.getRecipientName(),
+                address.getRecipientPhone(), address.getDeliveryAddress(), items, calculation.getTotal(),
+                voucher.getDiscount(), payable, voucher.getSnapshot(), SHIPPING_FEE, request.getPaymentMethodId(), request.getNote()));
         inventory.reserveReservations(new com.example.demo.inventory.dto.request.ReservationCommand(created.getId(), at,
                 created.getItems().stream().map(item -> new com.example.demo.inventory.dto.request.ReservationLine(
                         item.getId(), item.getSnapshot().getVariantId(), item.getSnapshot().getQuantity())).toList()));
@@ -122,8 +131,8 @@ public class CheckoutServiceImpl implements CheckoutService {
         if (voucher.getSnapshot()!=null) carts.clearCheckoutVoucher(owner,seed);
         CheckoutReceiptResponse response = converter.toReceipt(created,skipped);
         String body = converter.encode(response);
-        converter.decode(body,3); // Prove durable representation is decodable before committing any outcome.
-        receipts.insertSuccess(owner,key,request.getAddressId(),validator.fingerprint(request.getAddressId()),
+        converter.decode(body,4); // Prove durable representation is decodable before committing any outcome.
+        receipts.insertSuccess(owner,key,request.getAddressId(),validator.fingerprint(request),
                 created.getId(),"/api/me/orders/"+created.getId(),body,at);
         return response;
     }
@@ -133,7 +142,7 @@ public class CheckoutServiceImpl implements CheckoutService {
     }
 
     private CheckoutReceiptResponse replay(CheckoutReceipt receipt, CheckoutRequest request) {
-        validator.matching(receipt,request.getAddressId());
+        validator.matching(receipt,request);
         return converter.decode(receipt.getReceiptBody(),receipt.getReceiptVersion());
     }
 }

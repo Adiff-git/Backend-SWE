@@ -1,5 +1,6 @@
 package com.example.demo.checkout.service;
 
+import com.example.demo.fixture.checkout.DirectDiscountFixtures;
 import com.example.demo.checkout.dto.request.CheckoutRequest;
 import com.example.demo.checkout.dto.response.CheckoutReceiptResponse;
 import com.example.demo.checkout.exception.CheckoutInProgressException;
@@ -62,7 +63,7 @@ class CheckoutConcurrencyIT extends CheckoutIntegrationSupport {
         long grant=selectVoucher();
         Instant event=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         Instant end=event.plusSeconds(1);
-        jdbc.update("UPDATE products SET sale_percentage=20,sale_enabled=TRUE,sale_ends_at=? WHERE id=?",java.sql.Timestamp.from(end),fixture.product());
+        DirectDiscountFixtures.set(jdbc, fixture.product(), 20, true, java.sql.Timestamp.from(end));
         jdbc.update("UPDATE vouchers SET valid_until=? WHERE id=(SELECT voucher_id FROM voucher_entitlements WHERE id=?)",java.sql.Timestamp.from(end),grant);
         org.mockito.Mockito.doReturn(event).when(eventClock).instant();
         ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -80,7 +81,7 @@ class CheckoutConcurrencyIT extends CheckoutIntegrationSupport {
             var receipt=pending.get(WAIT_SECONDS,TimeUnit.SECONDS);
             assertThat(receipt.getOrder().getPlacedAt()).isEqualTo(event);
             assertThat(receipt.getOrder().getMerchandiseTotal().getAmount()).isEqualTo(java.math.BigInteger.valueOf(1600));
-            assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(java.math.BigInteger.valueOf(1590));
+            assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(java.math.BigInteger.valueOf(31_590));
             var item=(com.example.demo.checkout.dto.response.CheckoutItemReceiptV3)receipt.getOrder().getItems().getFirst();
             assertThat(item.getPricingInstantSnapshot()).isEqualTo(event);
             assertThat(item.getDirectSaleSnapshot().getEndsAt()).isEqualTo(end);
@@ -90,7 +91,7 @@ class CheckoutConcurrencyIT extends CheckoutIntegrationSupport {
     }
 
     private CheckoutReceiptResponse checkout(String key) {
-        return service.checkout(fixture.owner(),key,new CheckoutRequest(fixture.address()));
+        return service.checkout(fixture.owner(),key,new CheckoutRequest(fixture.address(), 1L, null));
     }
 
     @ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(booleans={false,true})
@@ -421,7 +422,7 @@ class CheckoutConcurrencyIT extends CheckoutIntegrationSupport {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders",Integer.class)).isEqualTo(unavailable?0:1);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM inventory_reservations",Integer.class)).isEqualTo(unavailable?0:1);
             assertThat(Long.parseLong(adminProducts.get(fixture.product()).getVersion())).isEqualTo(version+1);
-            if(receipt!=null){assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(java.math.BigInteger.valueOf(adminFirst?3500:2000));assertThat(checkout(KEY)).usingRecursiveComparison().isEqualTo(receipt);}
+            if(receipt!=null){assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(java.math.BigInteger.valueOf(adminFirst?33_500:32_000));assertThat(checkout(KEY)).usingRecursiveComparison().isEqualTo(receipt);}
             else assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cart_items WHERE id=?",Integer.class,fixture.item())).isOne();
             assertInventoryIntegrity();
         }finally{release.countDown();stop(workers);org.mockito.Mockito.reset(adminClaims);}
@@ -522,7 +523,7 @@ class CheckoutConcurrencyIT extends CheckoutIntegrationSupport {
                 assertThat(receipt.getOrder().getDeliveryAddressSnapshot()).isEqualTo(mutationFirst && mutation==DomainMutation.ADDRESS_UPDATE ? "Changed address" : "Address");
                 assertThat(receipt.getOrder().getItems().getFirst().getProductNameSnapshot()).isEqualTo(mutationFirst && mutation==DomainMutation.PRODUCT_NAME ? "Concurrent product name" : originalName);
                 assertThat(receipt.getOrder().getItems().getFirst().getVariantSkuSnapshot()).isEqualTo(mutationFirst && mutation==DomainMutation.VARIANT_PRICE_OPTIONS ? "CHANGED-"+fixture.variant() : originalSku);
-                assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(java.math.BigInteger.valueOf(mutationFirst && mutation==DomainMutation.VARIANT_PRICE_OPTIONS ? 3500 : mutationFirst && mutation==DomainMutation.SALE_CONFIGURATION ? 1600 : 2000));
+                assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(java.math.BigInteger.valueOf(mutationFirst && mutation==DomainMutation.VARIANT_PRICE_OPTIONS ? 33_500 : mutationFirst && mutation==DomainMutation.SALE_CONFIGURATION ? 31_600 : 32_000));
                 assertThat(checkout(KEY)).usingRecursiveComparison().isEqualTo(receipt);
                 if (activeDeletion) {
                     assertThat(jdbc.queryForObject("SELECT state FROM inventory_reservations WHERE order_id=?", String.class, receipt.getOrder().getId())).isEqualTo("ACTIVE");
@@ -572,7 +573,7 @@ class CheckoutConcurrencyIT extends CheckoutIntegrationSupport {
                 jdbc.queryForObject("SELECT id FROM products WHERE id=? FOR UPDATE",java.util.UUID.class,fixture.product());
                 jdbc.update("UPDATE product_variants SET base_price=1750,sku=?,option_combination='{\"choice\":\"changed\"}' WHERE id=?","CHANGED-"+fixture.variant(),fixture.variant());
             }
-            case SALE_CONFIGURATION -> jdbc.update("UPDATE products SET sale_percentage=20,sale_enabled=TRUE WHERE id=?",fixture.product());
+            case SALE_CONFIGURATION -> DirectDiscountFixtures.set(jdbc, fixture.product(), 20, true);
             case PRODUCT_DELETE, VARIANT_DELETE -> {
                 // Existing FK policy restricts deletion while cart rows refer to catalog. Respect the cart writer protocol.
                 jdbc.queryForObject("SELECT id FROM carts WHERE id=? FOR UPDATE",Long.class,fixture.cart());
@@ -671,9 +672,9 @@ class CheckoutConcurrencyIT extends CheckoutIntegrationSupport {
                 assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM checkout_receipts",Integer.class)).isZero();
                 assertThat(jdbc.queryForObject("SELECT quantity FROM cart_items WHERE id=?",Integer.class,fixture.item())).isEqualTo(2);
                 receipt=checkout(KEY); // Independent client retry after loser rollback and winner commit.
-                assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(java.math.BigInteger.valueOf(3500));
+                assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(java.math.BigInteger.valueOf(33_500));
             } else {
-                assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(java.math.BigInteger.valueOf(2000));
+                assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(java.math.BigInteger.valueOf(32_000));
                 assertThat(jdbc.queryForObject("SELECT base_price FROM product_variants WHERE id=?",java.math.BigDecimal.class,fixture.variant()))
                         .isEqualByComparingTo(java.math.BigDecimal.valueOf(1000));
             }

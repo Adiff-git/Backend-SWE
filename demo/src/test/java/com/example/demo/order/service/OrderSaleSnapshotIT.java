@@ -1,5 +1,6 @@
 package com.example.demo.order.service;
 
+import com.example.demo.fixture.checkout.DirectDiscountFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -33,10 +34,10 @@ class OrderSaleSnapshotIT extends CheckoutIntegrationSupport {
             long base, BigDecimal percentage, long paid, long discount, boolean bounded) {
         jdbc.update("UPDATE product_variants SET base_price=? WHERE id=?", base, fixture.variant());
         if (percentage != null) {
-            jdbc.update("UPDATE products SET sale_percentage=?,sale_enabled=TRUE WHERE id=?", percentage, fixture.product());
+            DirectDiscountFixtures.set(jdbc, fixture.product(), percentage, true);
         }
-        if (bounded) jdbc.update("UPDATE products SET sale_starts_at=CURRENT_TIMESTAMP-INTERVAL '1 hour',sale_ends_at=CURRENT_TIMESTAMP+INTERVAL '1 hour' WHERE id=?",fixture.product());
-        CheckoutReceiptResponse receipt = checkout.checkout(fixture.owner(), "Snapshot_reload_1234", new CheckoutRequest(fixture.address()));
+        if (bounded) jdbc.update("UPDATE direct_discounts SET starts_at=CURRENT_TIMESTAMP-INTERVAL '1 hour',ends_at=CURRENT_TIMESTAMP+INTERVAL '1 hour' WHERE id=(SELECT direct_discount_id FROM products WHERE id=?)",fixture.product());
+        CheckoutReceiptResponse receipt = checkout.checkout(fixture.owner(), "Snapshot_reload_1234", new CheckoutRequest(fixture.address(), 1L, null));
         Long order = receipt.getOrder().getId();
         // The service call has committed. This JDBC read cannot return a managed command/entity snapshot.
         Map<String, Object> row = jdbc.queryForMap("SELECT * FROM order_items WHERE order_id=?", order);
@@ -47,7 +48,7 @@ class OrderSaleSnapshotIT extends CheckoutIntegrationSupport {
         if (percentage == null) assertThat(row.get("direct_sale_percentage_snapshot")).isNull();
         else assertThat((BigDecimal) row.get("direct_sale_percentage_snapshot")).isEqualByComparingTo(percentage);
         assertThat(((Timestamp) row.get("pricing_instant_snapshot")).toInstant()).isEqualTo(receipt.getOrder().getPlacedAt());
-        assertThat(jdbc.queryForObject("SELECT receipt_version FROM checkout_receipts WHERE order_id=?", Integer.class, order)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT receipt_version FROM checkout_receipts WHERE order_id=?", Integer.class, order)).isEqualTo(4);
         var item = (com.example.demo.checkout.dto.response.CheckoutItemReceiptV3)receipt.getOrder().getItems().getFirst();
         assertThat(item.getOriginalUnitPriceSnapshot().getAmount()).isEqualTo(((BigDecimal)row.get("original_unit_price_snapshot")).toBigIntegerExact());
         assertThat(item.getDirectUnitDiscountSnapshot().getAmount()).isEqualTo(((BigDecimal)row.get("direct_unit_discount_snapshot")).toBigIntegerExact());
@@ -57,8 +58,8 @@ class OrderSaleSnapshotIT extends CheckoutIntegrationSupport {
         }
         String original = converter.encode(receipt);
         jdbc.update("UPDATE product_variants SET base_price=3000,option_combination='{\"choice\":\"renamed\"}' WHERE id=?", fixture.variant());
-        jdbc.update("UPDATE products SET sale_percentage=25,sale_enabled=TRUE WHERE id=?", fixture.product());
-        assertThat(converter.encode(checkout.checkout(fixture.owner(), "Snapshot_reload_1234", new CheckoutRequest(fixture.address()))))
+        DirectDiscountFixtures.set(jdbc, fixture.product(), 25, true);
+        assertThat(converter.encode(checkout.checkout(fixture.owner(), "Snapshot_reload_1234", new CheckoutRequest(fixture.address(), 1L, null))))
                 .isEqualTo(original);
         assertThat(jdbc.queryForObject("SELECT original_unit_price_snapshot FROM order_items WHERE order_id=?", BigDecimal.class, order))
                 .isEqualByComparingTo(BigDecimal.valueOf(base));

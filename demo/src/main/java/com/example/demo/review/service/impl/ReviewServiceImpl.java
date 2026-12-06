@@ -23,6 +23,10 @@ public class ReviewServiceImpl implements ReviewService {
     private final UserReviewReadService authors;
     private final ReviewConverter converter;
     private final com.example.demo.order.service.OrderReviewReadService orders;
+    @Override public void delete(Long actor, Long review) {
+        writer.delete(actor, review);
+    }
+
     @Override public ReviewResponse update(Long actor, Long review, com.example.demo.review.dto.request.PatchReviewRequest request) {
         requireEntryBoundary();
         patchValidator.validate(request);

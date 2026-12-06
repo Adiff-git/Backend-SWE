@@ -43,8 +43,10 @@ final class CatalogSearchSql {
             , selected_products AS MATERIALIZED (
                 SELECT p.id,p.category_id,p.name,catalog_search_safe_normalize_v2(p.name) AS normalized_name,
                     catalog_search_safe_normalize_v2(coalesce(b.name,'')) AS brand_name,
-                    catalog_search_safe_normalize_v2(coalesce(b.code,'')) AS brand_code,p.description,p.catalog_description_tokens_v1,p.sale_percentage,p.sale_enabled,p.sale_starts_at,p.sale_ends_at
-                FROM products p LEFT JOIN brands b ON b.id=p.brand_id WHERE
+                    catalog_search_safe_normalize_v2(coalesce(b.code,'')) AS brand_code,p.description,p.catalog_description_tokens_v1,discount.percentage AS sale_percentage,discount.enabled AS sale_enabled,
+                    discount.starts_at AS sale_starts_at,discount.ends_at AS sale_ends_at
+                FROM products p LEFT JOIN brands b ON b.id=p.brand_id
+                LEFT JOIN direct_discounts discount ON discount.id=p.direct_discount_id WHERE
             """).append(String.join(" AND ",where)).append(")");
         sql.append("""
             ,priced_variants AS MATERIALIZED (
@@ -171,17 +173,31 @@ final class CatalogSearchSql {
                 , current_ranges AS (
                     SELECT DISTINCT ON (product_id) product_id,variant_id,display_amount
                     FROM ranked_variants ORDER BY product_id,display_amount DESC NULLS LAST,variant_id
+                ), page_ratings AS (
+                    SELECT product_id, ROUND(AVG(rating::numeric), 2) AS average_rating, COUNT(*) AS review_count
+                    FROM product_reviews
+                    WHERE product_id IN (:recheckProducts)
+                    GROUP BY product_id
+                ), page_sales AS (
+                    SELECT item.product_id, SUM(item.quantity) AS units_sold
+                    FROM order_items item
+                    JOIN orders purchase ON purchase.id = item.order_id
+                    WHERE item.product_id IN (:recheckProducts) AND purchase.status = 'COMPLETED'
+                    GROUP BY item.product_id
                 )
                 SELECT r.product_id,r.variant_id,r.display_amount,p.name,p.category_id,c.name,i.object_key,
                     v.base_price,v.base_price-r.display_amount,
                     catalog_active_sale_percentage_v1(p.sale_percentage,p.sale_enabled,p.sale_starts_at,p.sale_ends_at,CAST(:pricingAt AS TIMESTAMPTZ)),
-                    p.sale_starts_at,p.sale_ends_at,mx.variant_id,mx.display_amount,mv.base_price,mv.base_price-mx.display_amount
+                    p.sale_starts_at,p.sale_ends_at,mx.variant_id,mx.display_amount,mv.base_price,mv.base_price-mx.display_amount,
+                    ratings.average_rating,COALESCE(ratings.review_count,0),COALESCE(sales.units_sold,0)
                 FROM ranked_variants r JOIN selected_products p ON p.id=r.product_id
                 JOIN categories c ON c.id=p.category_id
                 LEFT JOIN product_images i ON i.product_id=p.id AND i.active=true AND i.is_primary=true
                 JOIN product_variants v ON v.id=r.variant_id
                 JOIN current_ranges mx ON mx.product_id=r.product_id
                 JOIN product_variants mv ON mv.id=mx.variant_id
+                LEFT JOIN page_ratings ratings ON ratings.product_id=r.product_id
+                LEFT JOIN page_sales sales ON sales.product_id=r.product_id
                 WHERE v.id IN(:recheckVariants) AND NOT (SELECT unsupported FROM validation)
                 """);
             return new Statement(fuzzy ? sql.toString() : sql.toString().replace("CASE WHEN w.fuzzy THEN round(similarity(q.token,w.token)::numeric,6) ELSE 0 END", "0::numeric"),params);
@@ -196,7 +212,7 @@ final class CatalogSearchSql {
             """);
         ProductSearchSort sort=c.getSort();String order=sort==null?(keyword?"tier DESC,class_sum DESC,source_sum DESC,similarity_sum DESC,product_id ASC":"product_id ASC"):switch(sort){case RELEVANCE->"tier DESC,class_sum DESC,source_sum DESC,similarity_sum DESC,product_id ASC";case PRICE_ASC->"display_amount ASC NULLS LAST,product_id ASC";case PRICE_DESC->"display_amount DESC NULLS LAST,product_id ASC";case NAME_ASC->"normalized_name COLLATE \"C\" ASC,product_id ASC";case NAME_DESC->"normalized_name COLLATE \"C\" DESC,product_id ASC";};
         params.put("size",c.getSize());params.put("offset",(long)c.getPage()*c.getSize());
-        sql.append(order).append(" LIMIT :size OFFSET :offset) SELECT p.product_id,p.variant_id,p.display_amount,t.total,v.unsupported, representative.base_price,representative.base_price-p.display_amount, catalog_active_sale_percentage_v1(parent.sale_percentage,parent.sale_enabled,parent.sale_starts_at,parent.sale_ends_at,CAST(:pricingAt AS TIMESTAMPTZ)), parent.sale_starts_at,parent.sale_ends_at,mx.variant_id AS maximum_variant_id,mx.display_amount AS maximum_amount,maximum.base_price,maximum.base_price-mx.display_amount FROM totals t CROSS JOIN validation v LEFT JOIN candidate_page p ON true LEFT JOIN product_variants representative ON representative.id=p.variant_id LEFT JOIN products parent ON parent.id=p.product_id LEFT JOIN range_maxima mx ON mx.product_id=p.product_id LEFT JOIN product_variants maximum ON maximum.id=mx.variant_id ORDER BY ").append(order);
+        sql.append(order).append(" LIMIT :size OFFSET :offset) SELECT p.product_id,p.variant_id,p.display_amount,t.total,v.unsupported, representative.base_price,representative.base_price-p.display_amount, catalog_active_sale_percentage_v1(discount.percentage,discount.enabled,discount.starts_at,discount.ends_at,CAST(:pricingAt AS TIMESTAMPTZ)), discount.starts_at,discount.ends_at,mx.variant_id AS maximum_variant_id,mx.display_amount AS maximum_amount,maximum.base_price,maximum.base_price-mx.display_amount FROM totals t CROSS JOIN validation v LEFT JOIN candidate_page p ON true LEFT JOIN product_variants representative ON representative.id=p.variant_id LEFT JOIN products parent ON parent.id=p.product_id LEFT JOIN direct_discounts discount ON discount.id=parent.direct_discount_id LEFT JOIN range_maxima mx ON mx.product_id=p.product_id LEFT JOIN product_variants maximum ON maximum.id=mx.variant_id ORDER BY ").append(order);
         return new Statement(fuzzy ? sql.toString() : sql.toString().replace("CASE WHEN w.fuzzy THEN round(similarity(q.token,w.token)::numeric,6) ELSE 0 END", "0::numeric"),params);
     }
     private static String literal(String trusted){return trusted==null?"NULL":"'"+trusted.replace("'","''")+"'";}

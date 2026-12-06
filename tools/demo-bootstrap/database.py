@@ -23,7 +23,7 @@ METADATA_COLUMNS = {
     "source_revision", "importer_version", "importer_digest", "migration_fingerprint", "anchor_at",
     "state", "started_at", "completed_at", "resource_identity", "verification_summary", "error_code",
 }
-BASELINE_TABLES = {"roles", "permissions", "role_permissions", "catalog_taxonomy_state"}
+BASELINE_TABLES = {"roles", "permissions", "role_permissions", "catalog_taxonomy_state", "payment_methods"}
 
 
 def connect(*, maintenance: bool = False) -> psycopg.Connection:
@@ -138,16 +138,19 @@ def validate_baseline(connection: psycopg.Connection, expected: dict[str, list[A
     queries = {
         "roles": "SELECT name FROM roles ORDER BY name",
         "catalog_taxonomy_state": "SELECT id, version FROM catalog_taxonomy_state ORDER BY id",
+        "payment_methods": "SELECT id, code, name, active FROM payment_methods ORDER BY id",
         "permissions": "SELECT name FROM permissions ORDER BY name",
         "role_permissions": "SELECT r.name AS role, p.name AS permission FROM role_permissions rp "
                             "JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id "
                             "ORDER BY r.name, p.name",
     }
     for table, query in queries.items():
+        permitted = expected.get(table, [])
         if not relation_exists(connection, table):
+            require(allow_subset or not permitted, "FOREIGN_BASELINE",
+                    "A required migration baseline table is missing")
             continue
         actual = [dict(row) for row in connection.execute(query).fetchall()]
-        permitted = expected.get(table, [])
         require(isinstance(permitted, list) and all(row in permitted for row in actual)
                 and (allow_subset or len(actual)==len(permitted)),
                 "FOREIGN_BASELINE", "Baseline tables contain rows outside the compatible migration baseline")
@@ -319,6 +322,11 @@ def atomic_import(connection, root: Path, artifact: dict, attempt: dict, private
             actual_business=business_population(connection)
             allowed_counts={k:v for k,v in expected.items() if k not in {'stock','coverage','original_variants'} and v}
             allowed_counts.update(inventory_balances=expected['product_variants'],inventory_reservations=expected['order_items'],user_roles=500)
+            discounts = connection.execute(
+                "SELECT COUNT(*) AS n FROM bootstrap_rows WHERE kind='products' AND body->>'sale_percentage' IS NOT NULL"
+            ).fetchone()["n"]
+            if discounts:
+                allowed_counts["direct_discounts"] = discounts
             require(actual_business==allowed_counts,'FORBIDDEN_GRAPH','Business rows include unexpected workflow artifacts or derived counts',5)
             verification=connection.execute((SQL_ROOT/"verify.sql").read_text(encoding="utf-8")).fetchone()["verification"]
             recipe=__import__('bootstrap').read_json(root/"scenarios/recipe.json")

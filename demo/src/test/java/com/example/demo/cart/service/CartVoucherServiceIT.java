@@ -1,4 +1,6 @@
 package com.example.demo.cart.service;
+
+import com.example.demo.fixture.checkout.DirectDiscountFixtures;
 import com.example.demo.config.CheckoutIntegrationSupport;
 import com.example.demo.fixture.voucher.VoucherFixtures;
 import com.example.demo.cart.dto.request.UpdateCartQuantityRequest;
@@ -17,7 +19,7 @@ class CartVoucherServiceIT extends CheckoutIntegrationSupport {
     @Test
     void directSale_shouldPrecedeVoucherEligibilityAndOrderLevelDiscount() {
         long grant = grant();
-        jdbc.update("UPDATE products SET sale_percentage=20,sale_enabled=TRUE WHERE id=?", fixture.product());
+        DirectDiscountFixtures.set(jdbc, fixture.product(), 20, true);
         var response = vouchers.applyVoucher(fixture.owner(), grant);
         assertThat(response.getSelectedSubtotal().getAmount()).isEqualTo(BigInteger.valueOf(1600));
         assertThat(response.getVoucherDiscount().getAmount()).isEqualTo(BigInteger.TEN);
@@ -25,14 +27,14 @@ class CartVoucherServiceIT extends CheckoutIntegrationSupport {
     }
     @Test void sale_shouldApplyMinimumAndPercentageCapToAfterSaleSubtotalAndClearFreeCartSelection() {
         long grant=grant();
-        jdbc.update("UPDATE products SET sale_percentage=20,sale_enabled=TRUE WHERE id=?",fixture.product());
+        DirectDiscountFixtures.set(jdbc, fixture.product(), 20, true);
         jdbc.update("UPDATE vouchers SET minimum_subtotal=1800 WHERE id=(SELECT voucher_id FROM voucher_entitlements WHERE id=?)",grant);
         assertThatThrownBy(() -> vouchers.applyVoucher(fixture.owner(),grant)).isInstanceOf(com.example.demo.voucher.exception.VoucherNotApplicableException.class);
         jdbc.update("UPDATE vouchers SET minimum_subtotal=0,discount_type='PERCENTAGE',discount_value=12.50,maximum_discount=100 WHERE id=(SELECT voucher_id FROM voucher_entitlements WHERE id=?)",grant);
         var applied=vouchers.applyVoucher(fixture.owner(),grant);
         assertThat(applied.getSelectedSubtotal().getAmount()).isEqualTo(BigInteger.valueOf(1600));
         assertThat(applied.getVoucherDiscount().getAmount()).isEqualTo(BigInteger.valueOf(100));
-        jdbc.update("UPDATE products SET sale_percentage=100 WHERE id=?",fixture.product());
+        jdbc.update("UPDATE direct_discounts SET percentage=100 WHERE id=(SELECT direct_discount_id FROM products WHERE id=?)",fixture.product());
         var free=carts.getCart(fixture.owner());
         assertThat(free.getSelectedSubtotal().getAmount()).isZero();
         assertThat(free.getVoucherDiscount().getAmount()).isZero();

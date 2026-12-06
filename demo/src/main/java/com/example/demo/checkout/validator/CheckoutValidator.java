@@ -6,6 +6,7 @@ import com.example.demo.catalog.entity.ProductStatus;
 import com.example.demo.checkout.dto.request.CheckoutRequest;
 import com.example.demo.checkout.dto.response.SkippedCheckoutItem;
 import com.example.demo.checkout.entity.CheckoutReceipt;
+import com.example.demo.checkout.payment.PaymentMethodCatalog;
 import com.example.demo.checkout.exception.CheckoutKeyConflictException;
 import com.example.demo.checkout.exception.InvalidCheckoutRequestException;
 import com.example.demo.common.identity.IdentityUnavailableException;
@@ -26,17 +27,32 @@ public class CheckoutValidator {
     public void request(Long owner, String key, CheckoutRequest request) {
         if (owner == null || owner <= 0) throw new IdentityUnavailableException();
         if (key == null || !key.matches("[A-Za-z0-9_-]{16,128}") || request == null
-                || request.getAddressId() == null || request.getAddressId() <= 0) throw new InvalidCheckoutRequestException();
+                || request.getAddressId() == null || request.getAddressId() <= 0
+                || request.getPaymentMethodId() == null || request.getPaymentMethodId() <= 0
+                || !request.hasValidNote()) throw new InvalidCheckoutRequestException();
     }
 
-    public void matching(CheckoutReceipt receipt, Long address) {
-        if (!address.equals(receipt.getRequestAddressId()) || !fingerprint(address).equals(receipt.getRequestFingerprint()))
+    public void matching(CheckoutReceipt receipt, CheckoutRequest request) {
+        int version = receipt.getReceiptVersion();
+        if (version < 1 || version > 4 || receipt.getResponseStatus() != 201)
+            throw new IllegalStateException("Unsupported stored checkout receipt");
+        if (!request.getAddressId().equals(receipt.getRequestAddressId())) throw new CheckoutKeyConflictException();
+        if (version < 4) {
+            if (request.getPaymentMethodId() != PaymentMethodCatalog.COD_ID || request.getNote() != null
+                    || !fingerprint(request.getAddressId()).equals(receipt.getRequestFingerprint()))
+                throw new CheckoutKeyConflictException();
+        } else if (!fingerprint(request).equals(receipt.getRequestFingerprint())) {
             throw new CheckoutKeyConflictException();
-        if ((receipt.getReceiptVersion() != 1 && receipt.getReceiptVersion() != 2 && receipt.getReceiptVersion() != 3) || receipt.getResponseStatus() != 201) throw new IllegalStateException("Unsupported stored checkout receipt");
+        }
     }
 
     public long fenceKey(Long owner, String key) { return ByteBuffer.wrap(digest("checkout:v1:"+owner+":"+key)).getLong(); }
     public String fingerprint(Long address) { return HexFormat.of().formatHex(digest("checkout:v1:addressId="+address)); }
+
+    public String fingerprint(CheckoutRequest request) {
+        return HexFormat.of().formatHex(digest("checkout:v2:" + request.getAddressId() + ":" + request.getPaymentMethodId()
+                + (request.getNote() == null ? ":null" : ":text:" + request.getNote())));
+    }
 
     private byte[] digest(String value) {
         try { return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)); }

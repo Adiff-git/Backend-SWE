@@ -1,4 +1,6 @@
 package com.example.demo.voucher.service;
+
+import com.example.demo.fixture.checkout.DirectDiscountFixtures;
 import com.example.demo.config.CheckoutIntegrationSupport;
 import com.example.demo.config.SqlCapture;
 import com.example.demo.fixture.voucher.VoucherFixtures;
@@ -24,7 +26,7 @@ class VoucherServiceIT extends CheckoutIntegrationSupport {
     @Test void wallet_shouldShareOnePreparedSaleAndVoucherEventThenRefreshNextRequest() {
         long grant=grant(fixture.owner(),"SALE_EVENT");
         Instant at=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS),end=at.plusSeconds(1);
-        jdbc.update("UPDATE products SET sale_percentage=20,sale_enabled=TRUE,sale_ends_at=? WHERE id=?",java.sql.Timestamp.from(end),fixture.product());
+        DirectDiscountFixtures.set(jdbc, fixture.product(), 20, true, java.sql.Timestamp.from(end));
         jdbc.update("UPDATE vouchers SET minimum_subtotal=1800,valid_until=? WHERE id=(SELECT voucher_id FROM voucher_entitlements WHERE id=?)",java.sql.Timestamp.from(end),grant);
         org.mockito.Mockito.doReturn(at,end.plusSeconds(1)).when(eventClock).instant();
         org.mockito.Mockito.clearInvocations(eventClock);
@@ -59,7 +61,7 @@ class VoucherServiceIT extends CheckoutIntegrationSupport {
     @Test void wallet_shouldRetainOwnConsumedDetailAndRemoveOnlyConsumedGrantFromActivePage() {
         long grant=grant(fixture.owner(),"CONSUMED");
         wallet.applyVoucher(fixture.owner(),grant);
-        checkout.checkout(fixture.owner(),"Wallet_consumed_123",new CheckoutRequest(fixture.address()));
+        checkout.checkout(fixture.owner(),"Wallet_consumed_123",new CheckoutRequest(fixture.address(), 1L, null));
         assertThat(wallet.getWalletPage(fixture.owner(),0,20).getItems()).isEmpty();
         var detail=wallet.getWalletEntitlement(fixture.owner(),grant);
         assertThat(detail.getEntitlementState()).isEqualTo("CONSUMED");
@@ -112,7 +114,7 @@ class VoucherServiceIT extends CheckoutIntegrationSupport {
             return VoucherFixtures.grant(jdbc,definition,fixture.owner(),usage,Instant.now().minusSeconds(1));
         });
         wallet.applyVoucher(fixture.owner(),first);
-        checkout.checkout(fixture.owner(),"Wallet_quota_key_123",new CheckoutRequest(fixture.address()));
+        checkout.checkout(fixture.owner(),"Wallet_quota_key_123",new CheckoutRequest(fixture.address(), 1L, null));
         var page=wallet.getWalletPage(fixture.owner(),0,20);
         assertThat(page.getTotalElements()).isOne();
         assertThat(page.getItems().getFirst().getWalletEntitlementId()).isEqualTo(second);

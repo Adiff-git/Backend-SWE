@@ -119,8 +119,12 @@ token-checked removal. Post-commit readiness/report failures do not authorize re
 ## Current evidence
 
 The published release evidence below covers `draft/version-1` with V1–V30.
-This branch requires a new artifact validated against V1–V37 and approved for
-the current helper.
+This branch requires a new artifact validated against V1–V40 and approved for
+the current helper. V39 seeds COD as baseline data. Seeded historical orders keep
+their original totals and default checkout fields. Orders placed through the
+checkout API use a payment method and include the shipping fee. V40 imports direct
+discounts as separate records before linking products, preserving the reviewed
+per-product sale schedule.
 
 The 2026-11-28 repository-wide LF release supersedes the byte fingerprints below.
 The default is `demo-v6`, digest

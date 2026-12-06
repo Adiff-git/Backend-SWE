@@ -181,7 +181,7 @@ class AdminCustomerApiIT extends PostgresTestSupport {
         mvc.perform(post("/api/auth/refresh").contentType("application/json")
                 .content(json.writeValueAsString(Map.of("refreshToken", buyer.refresh())))).andExpect(status().isUnauthorized());
         mvc.perform(login(buyer.email())).andExpect(status().isUnauthorized());
-        assertThatThrownBy(() -> checkout.checkout(buyer.id(), "Suspended_checkout_123", new CheckoutRequest(1L)))
+        assertThatThrownBy(() -> checkout.checkout(buyer.id(), "Suspended_checkout_123", new CheckoutRequest(1L, 1L, null)))
                 .isInstanceOf(IdentityUnavailableException.class);
         assertThat(jdbc.queryForObject("SELECT revocation_reason FROM authentication_sessions WHERE user_id=?", String.class, buyer.id()))
                 .isEqualTo("ACCOUNT_SUSPENDED");
@@ -249,7 +249,7 @@ class AdminCustomerApiIT extends PostgresTestSupport {
                         .content(json.writeValueAsString(Map.of("refreshToken", buyer.refresh())))).andReturn().getResponse().getStatus());
                 var duplicate = workers.submit(() -> adminCustomers.suspend(otherAdmin.id(), buyer.id(), new CustomerSuspension("Second", "Case 2")));
                 var newCheckout = workers.submit(() -> assertThatThrownBy(() ->
-                        checkout.checkout(buyer.id(), "Suspended_checkout_race", new CheckoutRequest(1L)))
+                        checkout.checkout(buyer.id(), "Suspended_checkout_race", new CheckoutRequest(1L, 1L, null)))
                         .isInstanceOf(IdentityUnavailableException.class));
                 org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(4)).until(() ->
                         jdbc.queryForObject("""

@@ -64,14 +64,14 @@ class CheckoutFlowIT {
             http(client,"PUT","/api/me/cart/items/"+unselected+"/selection",token,"{\"selected\":false}",null,200);
             jdbc.update("UPDATE products SET status='ARCHIVED',name='Hidden changed name' WHERE id=(SELECT product_id FROM product_variants WHERE id=?)",variants[1]);
             jdbc.update("UPDATE product_variants SET base_price=1250 WHERE id=?",variants[0]);
-            String command=json.writeValueAsString(Map.of("addressId",addressId));
+            String command=json.writeValueAsString(Map.of("addressId", addressId, "paymentMethodId", 1L));
             String key="Full_flow_key_12345";
             HttpResponse<String> created=http(client,"POST","/api/me/cart/checkout",token,command,key,201);
             JsonNode receipt=json.readTree(created.body());
             Long order=receipt.get("order").get("id").longValue();
             assertThat(created.headers().firstValue("Location")).hasValue("/api/me/orders/"+order);
             assertThat(receipt.get("order").get("status").asString()).isEqualTo("PENDING");
-            assertThat(receipt.get("order").get("payableTotal").get("amount").longValue()).isEqualTo(2500);
+            assertThat(receipt.get("order").get("payableTotal").get("amount").longValue()).isEqualTo(32_500);
             assertThat(receipt.get("order").get("items").size()).isEqualTo(1);
             assertThat(receipt.get("skippedItems").get(0).get("cartItemId").longValue()).isEqualTo(skipped);
             assertThat(receipt.get("skippedItems").get(0).get("reason").asString()).isEqualTo("PRODUCT_NOT_FOR_SALE");

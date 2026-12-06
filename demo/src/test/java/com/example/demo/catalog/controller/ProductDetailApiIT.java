@@ -1,5 +1,6 @@
 package com.example.demo.catalog.controller;
 
+import com.example.demo.fixture.checkout.DirectDiscountFixtures;
 import com.example.demo.catalog.CatalogFixtures;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,7 +57,7 @@ class ProductDetailApiIT {
     @Test
     void getProduct_shouldExposeVariantPairedOriginalAndEffectiveSalePrices() throws Exception {
         DetailFixture fixture = persistDetailedProduct();
-        jdbc.update("UPDATE products SET sale_percentage=20,sale_enabled=TRUE WHERE id=?", fixture.productId());
+        DirectDiscountFixtures.set(jdbc, fixture.productId(), 20, true);
         mvc.perform(get("/api/products/{id}", fixture.productId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.priceRange.minimum.variantId").value(fixture.firstVariantId().toString()))

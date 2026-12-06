@@ -25,7 +25,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
             // PostgreSQL can retain unflushed function counters on a reused backend.
             // Measure this checkout relative to its baseline on the same transaction/connection.
             var baseline = deferredFunctionStatistics();
-            service.checkout(fixture.owner(), "Trigger_cost_key_123", new CheckoutRequest(fixture.address()));
+            service.checkout(fixture.owner(), "Trigger_cost_key_123", new CheckoutRequest(fixture.address(), 1L, null));
             entities.flush();
             long start = System.nanoTime();
             jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE");
@@ -66,7 +66,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
         jdbc.update("UPDATE cart_items SET selected=true WHERE id=?", fixture.unselected());
         com.example.demo.fixture.inventory.InventoryFixtures.supplyStock(jdbc, fixture.variant(), 1);
         var before = jdbc.queryForMap("SELECT * FROM cart_items WHERE id=?", fixture.item());
-        CheckoutReceiptResponse receipt = service.checkout(fixture.owner(), "Mixed_stock_key_123", new CheckoutRequest(fixture.address()));
+        CheckoutReceiptResponse receipt = service.checkout(fixture.owner(), "Mixed_stock_key_123", new CheckoutRequest(fixture.address(), 1L, null));
         assertThat(receipt.getOrder().getItems()).hasSize(1);
         assertThat(receipt.getSkippedItems()).hasSize(1);
         assertThat(receipt.getSkippedItems().getFirst().getReason().name()).isEqualTo("INSUFFICIENT_STOCK");
@@ -76,11 +76,11 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
     }
     @Test void checkout_shouldReserveFullQuantityWithoutDeductingStockAndReplayWithoutInventoryWork() {
         com.example.demo.fixture.inventory.InventoryFixtures.supplyStock(jdbc, fixture.variant(), 2);
-        CheckoutReceiptResponse receipt = service.checkout(fixture.owner(), "Exact_stock_key_123", new CheckoutRequest(fixture.address()));
+        CheckoutReceiptResponse receipt = service.checkout(fixture.owner(), "Exact_stock_key_123", new CheckoutRequest(fixture.address(), 1L, null));
         assertThat(jdbc.queryForMap("SELECT stock,reserved FROM inventory_balances WHERE original_variant_id=?", fixture.variant()))
                 .containsEntry("stock", 2L).containsEntry("reserved", 2L);
         assertThat(jdbc.queryForObject("SELECT quantity FROM inventory_reservations WHERE order_id=?", Integer.class, receipt.getOrder().getId())).isEqualTo(2);
-        assertThat(service.checkout(fixture.owner(), "Exact_stock_key_123", new CheckoutRequest(fixture.address())))
+        assertThat(service.checkout(fixture.owner(), "Exact_stock_key_123", new CheckoutRequest(fixture.address(), 1L, null)))
                 .usingRecursiveComparison().isEqualTo(receipt);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM inventory_reservations", Long.class)).isEqualTo(1);
     }
@@ -92,7 +92,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
         if (unavailable.equals("MISSING")) com.example.demo.fixture.inventory.InventoryFixtures.removeUnusedBalance(jdbc, fixture.variant());
         if (unavailable.equals("INSUFFICIENT")) com.example.demo.fixture.inventory.InventoryFixtures.supplyStock(jdbc, fixture.variant(), 1);
         var before = jdbc.queryForMap("SELECT * FROM cart_items WHERE id=?", fixture.item());
-        assertThatThrownBy(() -> service.checkout(fixture.owner(), "Unavailable_key_123", new CheckoutRequest(fixture.address())))
+        assertThatThrownBy(() -> service.checkout(fixture.owner(), "Unavailable_key_123", new CheckoutRequest(fixture.address(), 1L, null)))
                 .isInstanceOfSatisfying(NoEligibleCheckoutItemsException.class, failure ->
                         assertThat(failure.getProperties().toString()).contains(unavailable.equals("MISSING") ? "INVENTORY_UNAVAILABLE" : "INSUFFICIENT_STOCK"));
         assertNoCommittedCheckout();
@@ -120,7 +120,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
             com.example.demo.config.SqlCapture.begin();
             CheckoutReceiptResponse receipt;
             java.util.List<String> captured;
-            try { receipt=service.checkout(fixture.owner(),"Batch_query_key_123",new CheckoutRequest(fixture.address())); }
+            try { receipt=service.checkout(fixture.owner(),"Batch_query_key_123",new CheckoutRequest(fixture.address(), 1L, null)); }
             finally { captured=com.example.demo.config.SqlCapture.end(); }
             long statements=statistics.getPrepareStatementCount();
             int batches=(selectedRows+99)/100;
@@ -142,7 +142,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
             assertThat(codec.decode(body)).usingRecursiveComparison().isEqualTo(receipt);
             assertThat(statistics.getPrepareStatementCount()).isEqualTo(statements);
             statistics.clear();
-            assertThat(service.checkout(fixture.owner(),"Batch_query_key_123",new CheckoutRequest(fixture.address())))
+            assertThat(service.checkout(fixture.owner(),"Batch_query_key_123",new CheckoutRequest(fixture.address(), 1L, null)))
                     .usingRecursiveComparison().isEqualTo(receipt);
             assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
             assertThat(statistics.getEntityFetchCount()).isZero();
@@ -159,9 +159,9 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
 
     @Test void checkout_shouldCommitOneCurrentPricePendingOrderAndConsumeOnlySelectedRows() {
         jdbc.update("UPDATE product_variants SET base_price=1500 WHERE id=?",fixture.variant());
-        CheckoutReceiptResponse receipt = service.checkout(fixture.owner(),"First_checkout_123",new CheckoutRequest(fixture.address()));
+        CheckoutReceiptResponse receipt = service.checkout(fixture.owner(),"First_checkout_123",new CheckoutRequest(fixture.address(), 1L, null));
         assertThat(receipt.getOrder().getStatus().name()).isEqualTo("PENDING");
-        assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(BigInteger.valueOf(3000));
+        assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(BigInteger.valueOf(33_000));
         assertThat(receipt.getOrder().getItems()).hasSize(1);
         assertThat(receipt.getSkippedItems()).isEmpty();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders",Integer.class)).isEqualTo(1);
@@ -171,7 +171,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
 
     @Test void checkout_shouldRejectNoSelectionWithoutCreatingReceipt() {
         jdbc.update("UPDATE cart_items SET selected=FALSE");
-        assertThatThrownBy(() -> service.checkout(fixture.owner(),"Empty_checkout_123",new CheckoutRequest(fixture.address())))
+        assertThatThrownBy(() -> service.checkout(fixture.owner(),"Empty_checkout_123",new CheckoutRequest(fixture.address(), 1L, null)))
                 .isInstanceOf(NoEligibleCheckoutItemsException.class);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders",Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM checkout_receipts",Integer.class)).isZero();
@@ -179,7 +179,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
     }
 
     @Test void checkout_shouldPreserveHistoryAndReceiptAfterAddressAndCatalogChanges() {
-        CheckoutReceiptResponse receipt = service.checkout(fixture.owner(),"Historical_key_123",new CheckoutRequest(fixture.address()));
+        CheckoutReceiptResponse receipt = service.checkout(fixture.owner(),"Historical_key_123",new CheckoutRequest(fixture.address(), 1L, null));
         Long id = receipt.getOrder().getId();
         java.util.Map<String,Object> order = jdbc.queryForMap("SELECT * FROM orders WHERE id=?",id);
         jdbc.update("UPDATE addresses SET recipient_name='Changed',address_text='Changed' WHERE id=?",fixture.address());
@@ -188,7 +188,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
         jdbc.update("DELETE FROM addresses WHERE id=?",fixture.address());
         assertThat(jdbc.queryForMap("SELECT * FROM orders WHERE id=?",id)).isEqualTo(order);
         assertThat(orderReads.getOrder(fixture.owner(),id).getDeliveryAddressSnapshot()).isEqualTo("Address");
-        assertThat(service.checkout(fixture.owner(),"Historical_key_123",new CheckoutRequest(fixture.address())))
+        assertThat(service.checkout(fixture.owner(),"Historical_key_123",new CheckoutRequest(fixture.address(), 1L, null)))
                 .usingRecursiveComparison().isEqualTo(receipt);
         assertThatThrownBy(() -> transactions.executeWithoutResult(s -> {
             jdbc.update("DELETE FROM product_variants WHERE id=?",fixture.variant());
@@ -205,7 +205,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
         assertThat(jdbc.queryForMap("SELECT stock,reserved,original_variant_id FROM inventory_balances WHERE original_variant_id=?", fixture.variant()))
                 .containsEntry("stock", 1000L).containsEntry("reserved", 0L).containsEntry("original_variant_id", fixture.variant());
         assertThat(jdbc.queryForObject("SELECT state FROM inventory_reservations WHERE order_id=?", String.class, id)).isEqualTo("RELEASED");
-        assertThat(service.checkout(fixture.owner(),"Historical_key_123",new CheckoutRequest(fixture.address())))
+        assertThat(service.checkout(fixture.owner(),"Historical_key_123",new CheckoutRequest(fixture.address(), 1L, null)))
                 .usingRecursiveComparison().isEqualTo(receipt);
     }
 
@@ -215,7 +215,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
         jdbc.update("UPDATE products SET status='ARCHIVED' WHERE id=?",fixture.product());
         java.util.Map<String,Object> skippedBefore=jdbc.queryForMap("SELECT * FROM cart_items WHERE id=?",fixture.item());
         java.util.Map<String,Object> unselectedBefore=jdbc.queryForMap("SELECT * FROM cart_items WHERE id=?",unselected);
-        CheckoutReceiptResponse receipt=service.checkout(fixture.owner(),"Partial_checkout_123",new CheckoutRequest(fixture.address()));
+        CheckoutReceiptResponse receipt=service.checkout(fixture.owner(),"Partial_checkout_123",new CheckoutRequest(fixture.address(), 1L, null));
         assertThat(receipt.getOrder().getItems()).hasSize(1);
         assertThat(receipt.getSkippedItems()).containsExactly(new com.example.demo.checkout.dto.response.SkippedCheckoutItem(
                 fixture.item(),com.example.demo.checkout.dto.response.SkippedCheckoutItem.Reason.PRODUCT_NOT_FOR_SALE));
@@ -226,13 +226,13 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
 
     @Test void checkout_shouldRejectAllIneligibleWithoutReservingKeyAndAllowLaterRetry() {
         jdbc.update("UPDATE products SET status='ARCHIVED' WHERE id=?",fixture.product());
-        assertThatThrownBy(() -> service.checkout(fixture.owner(),"Unavailable_key_123",new CheckoutRequest(fixture.address())))
+        assertThatThrownBy(() -> service.checkout(fixture.owner(),"Unavailable_key_123",new CheckoutRequest(fixture.address(), 1L, null)))
                 .isInstanceOfSatisfying(NoEligibleCheckoutItemsException.class,failure -> assertThat(failure.getSkippedItems()).hasSize(1));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders",Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM checkout_receipts",Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cart_items",Integer.class)).isEqualTo(2);
         jdbc.update("UPDATE products SET status='PUBLISHED' WHERE id=?",fixture.product());
-        assertThat(service.checkout(fixture.owner(),"Unavailable_key_123",new CheckoutRequest(fixture.address())).getOrder().getStatus().name()).isEqualTo("PENDING");
+        assertThat(service.checkout(fixture.owner(),"Unavailable_key_123",new CheckoutRequest(fixture.address(), 1L, null)).getOrder().getStatus().name()).isEqualTo("PENDING");
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -240,9 +240,9 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
     void checkout_shouldPreserveQuantityBoundariesAtCurrentPositivePrice(int quantity) {
         jdbc.update("UPDATE cart_items SET quantity=? WHERE id=?",quantity,fixture.item());
         jdbc.update("UPDATE product_variants SET base_price=7 WHERE id=?",fixture.variant());
-        CheckoutReceiptResponse receipt=service.checkout(fixture.owner(),"Quantity_boundary_123",new CheckoutRequest(fixture.address()));
+        CheckoutReceiptResponse receipt=service.checkout(fixture.owner(),"Quantity_boundary_123",new CheckoutRequest(fixture.address(), 1L, null));
         assertThat(receipt.getOrder().getItems().getFirst().getQuantity()).isEqualTo(quantity);
-        assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(BigInteger.valueOf(7L*quantity));
+        assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(BigInteger.valueOf(30_000 + 7L*quantity));
     }
 
     @Test void checkout_shouldReplayAllowedHistoricalZeroReceiptBeforeCurrentEligibilityWithoutNewAllocations(){
@@ -255,7 +255,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
                 "/api/me/orders/"+historical.id(),body,java.sql.Timestamp.from(com.example.demo.fixture.checkout.CheckoutFixtures.PLACED_AT));
         var cartBefore=jdbc.queryForList("SELECT * FROM cart_items ORDER BY id");
         jdbc.update("UPDATE products SET status='ARCHIVED' WHERE id=?",fixture.product());
-        var replay=service.checkout(fixture.owner(),"Historical_zero_key_123",new CheckoutRequest(fixture.address()));
+        var replay=service.checkout(fixture.owner(),"Historical_zero_key_123",new CheckoutRequest(fixture.address(), 1L, null));
         assertThat(replay.getOrder().getPayableTotal().getAmount()).isZero();
         assertThat(replay.getOrder().getItems().getFirst().getQuantity()).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT unit_price_snapshot FROM order_items WHERE id=?",BigInteger.class,historical.itemId())).isZero();
@@ -266,10 +266,10 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
 
     @Test void checkout_shouldRejectMissingOrEmptyCartWithoutCreatingOneOrReceipt() {
         Long address=jdbc.queryForObject("INSERT INTO addresses(user_id,recipient_name,recipient_phone,address_text,is_default) VALUES (?,'Recipient','0123456789','Address',TRUE) RETURNING id",Long.class,fixture.foreign());
-        assertThatThrownBy(() -> service.checkout(fixture.foreign(),"Missing_cart_key_123",new CheckoutRequest(address)))
+        assertThatThrownBy(() -> service.checkout(fixture.foreign(),"Missing_cart_key_123",new CheckoutRequest(address, 1L, null)))
                 .isInstanceOf(NoEligibleCheckoutItemsException.class);
         jdbc.update("DELETE FROM cart_items WHERE cart_id=?",fixture.cart());
-        assertThatThrownBy(() -> service.checkout(fixture.owner(),"Empty_cart_key_1234",new CheckoutRequest(fixture.address())))
+        assertThatThrownBy(() -> service.checkout(fixture.owner(),"Empty_cart_key_1234",new CheckoutRequest(fixture.address(), 1L, null)))
                 .isInstanceOf(NoEligibleCheckoutItemsException.class);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM carts",Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders",Integer.class)).isZero();
@@ -279,17 +279,17 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
     @Test void checkout_shouldRollBackOrderAndCartWhenDatabaseRejectsReceiptAfterConsumption() {
         jdbc.execute("ALTER TABLE checkout_receipts ADD CONSTRAINT ck_checkout_test_failure CHECK (FALSE)");
         try {
-            assertThatThrownBy(() -> service.checkout(fixture.owner(),"Rollback_key_12345",new CheckoutRequest(fixture.address())))
+            assertThatThrownBy(() -> service.checkout(fixture.owner(),"Rollback_key_12345",new CheckoutRequest(fixture.address(), 1L, null)))
                     .hasStackTraceContaining("ck_checkout_test_failure");
             assertNoCommittedCheckout();
         } finally { jdbc.execute("ALTER TABLE checkout_receipts DROP CONSTRAINT ck_checkout_test_failure"); }
-        service.checkout(fixture.owner(),"Rollback_key_12345",new CheckoutRequest(fixture.address()));
+        service.checkout(fixture.owner(),"Rollback_key_12345",new CheckoutRequest(fixture.address(), 1L, null));
     }
 
     @Test void checkout_shouldRollBackHeaderAndCartWhenItemWriteFails() {
         jdbc.execute("ALTER TABLE order_items ADD CONSTRAINT ck_checkout_test_item_failure CHECK (FALSE)");
         try {
-            assertThatThrownBy(() -> service.checkout(fixture.owner(),"Item_failure_12345",new CheckoutRequest(fixture.address())))
+            assertThatThrownBy(() -> service.checkout(fixture.owner(),"Item_failure_12345",new CheckoutRequest(fixture.address(), 1L, null)))
                     .hasStackTraceContaining("ck_checkout_test_item_failure");
             assertNoCommittedCheckout();
         } finally { jdbc.execute("ALTER TABLE order_items DROP CONSTRAINT ck_checkout_test_item_failure"); }
@@ -299,7 +299,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
         jdbc.execute("CREATE FUNCTION checkout_test_reject_commit() RETURNS TRIGGER LANGUAGE PLPGSQL AS $$ BEGIN RAISE EXCEPTION 'Injected checkout commit failure' USING ERRCODE='23514'; END; $$");
         jdbc.execute("CREATE CONSTRAINT TRIGGER ct_checkout_test_commit AFTER INSERT ON checkout_receipts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION checkout_test_reject_commit()");
         try {
-            assertThatThrownBy(() -> service.checkout(fixture.owner(),"Deferred_fail_12345",new CheckoutRequest(fixture.address())))
+            assertThatThrownBy(() -> service.checkout(fixture.owner(),"Deferred_fail_12345",new CheckoutRequest(fixture.address(), 1L, null)))
                     .hasStackTraceContaining("Injected checkout commit failure");
             assertNoCommittedCheckout();
         } finally {
@@ -307,9 +307,9 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
             jdbc.execute("DROP FUNCTION checkout_test_reject_commit()");
         }
         Long correctedAddress=jdbc.queryForObject("INSERT INTO addresses(user_id,recipient_name,recipient_phone,address_text,is_default) VALUES (?,'Recipient','0123456789','New destination',FALSE) RETURNING id",Long.class,fixture.owner());
-        assertThat(service.checkout(fixture.owner(),"Deferred_fail_12345",new CheckoutRequest(correctedAddress)).getOrder().getDeliveryAddressSnapshot())
+        assertThat(service.checkout(fixture.owner(),"Deferred_fail_12345",new CheckoutRequest(correctedAddress, 1L, null)).getOrder().getDeliveryAddressSnapshot())
                 .isEqualTo("New destination");
-        assertThatThrownBy(() -> service.checkout(fixture.owner(),"Deferred_fail_12345",new CheckoutRequest(fixture.address())))
+        assertThatThrownBy(() -> service.checkout(fixture.owner(),"Deferred_fail_12345",new CheckoutRequest(fixture.address(), 1L, null)))
                 .isInstanceOf(com.example.demo.checkout.exception.CheckoutKeyConflictException.class);
     }
 
@@ -326,7 +326,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
     @Test void checkout_shouldAbortOnActualCatalogQueryFailureInsteadOfSkipping() {
         assertThatThrownBy(() -> transactions.executeWithoutResult(s -> {
             jdbc.execute("ALTER TABLE product_variants RENAME TO checkout_test_unavailable_variants");
-            service.checkout(fixture.owner(),"Database_failure_123",new CheckoutRequest(fixture.address()));
+            service.checkout(fixture.owner(),"Database_failure_123",new CheckoutRequest(fixture.address(), 1L, null));
         })).isInstanceOf(org.springframework.dao.DataAccessException.class);
         assertNoCommittedCheckout();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM product_variants",Integer.class)).isEqualTo(2);
@@ -335,7 +335,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
     @Test void checkout_shouldRollBackRealOrderAndCartWhenReceiptEncodingFails() {
         org.mockito.Mockito.doThrow(new IllegalStateException("Injected receipt encoding failure"))
                 .when(codec).encode(org.mockito.ArgumentMatchers.any());
-        assertThatThrownBy(() -> service.checkout(fixture.owner(),"Encoding_fail_12345",new CheckoutRequest(fixture.address())))
+        assertThatThrownBy(() -> service.checkout(fixture.owner(),"Encoding_fail_12345",new CheckoutRequest(fixture.address(), 1L, null)))
                 .isInstanceOf(IllegalStateException.class).hasMessage("Injected receipt encoding failure");
         assertNoCommittedCheckout();
     }
@@ -343,25 +343,25 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
     @Test void checkout_shouldScopeSameExactKeyIndependentlyToTwoCustomers() {
         com.example.demo.fixture.checkout.CheckoutFixtures.Scenario other=transactions.execute(s ->
                 com.example.demo.fixture.checkout.CheckoutFixtures.scenario(entities));
-        CheckoutReceiptResponse first=service.checkout(fixture.owner(),"Independent_key_123",new CheckoutRequest(fixture.address()));
-        CheckoutReceiptResponse second=service.checkout(other.owner(),"Independent_key_123",new CheckoutRequest(other.address()));
+        CheckoutReceiptResponse first=service.checkout(fixture.owner(),"Independent_key_123",new CheckoutRequest(fixture.address(), 1L, null));
+        CheckoutReceiptResponse second=service.checkout(other.owner(),"Independent_key_123",new CheckoutRequest(other.address(), 1L, null));
         assertThat(first.getOrder().getId()).isNotEqualTo(second.getOrder().getId());
         assertThat(jdbc.queryForObject("SELECT customer_id FROM orders WHERE id=?",Long.class,first.getOrder().getId())).isEqualTo(fixture.owner());
         assertThat(jdbc.queryForObject("SELECT customer_id FROM orders WHERE id=?",Long.class,second.getOrder().getId())).isEqualTo(other.owner());
-        assertThat(service.checkout(fixture.owner(),"Independent_key_123",new CheckoutRequest(fixture.address())))
+        assertThat(service.checkout(fixture.owner(),"Independent_key_123",new CheckoutRequest(fixture.address(), 1L, null)))
                 .usingRecursiveComparison().isEqualTo(first);
-        assertThat(service.checkout(other.owner(),"Independent_key_123",new CheckoutRequest(other.address())))
+        assertThat(service.checkout(other.owner(),"Independent_key_123",new CheckoutRequest(other.address(), 1L, null)))
                 .usingRecursiveComparison().isEqualTo(second);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders",Integer.class)).isEqualTo(2);
     }
 
     @Test void checkout_shouldKeepCaseDistinctKeysIndependentAndNeverConsumeNewItemsOnOriginalReplay() {
-        CheckoutReceiptResponse first=service.checkout(fixture.owner(),"Case_sensitive_123",new CheckoutRequest(fixture.address()));
+        CheckoutReceiptResponse first=service.checkout(fixture.owner(),"Case_sensitive_123",new CheckoutRequest(fixture.address(), 1L, null));
         Long added=transactions.execute(s -> com.example.demo.fixture.checkout.CheckoutFixtures.additionalItem(entities,fixture.cart(),true).getId());
-        assertThat(service.checkout(fixture.owner(),"Case_sensitive_123",new CheckoutRequest(fixture.address())))
+        assertThat(service.checkout(fixture.owner(),"Case_sensitive_123",new CheckoutRequest(fixture.address(), 1L, null)))
                 .usingRecursiveComparison().isEqualTo(first);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cart_items WHERE id=?",Integer.class,added)).isEqualTo(1);
-        CheckoutReceiptResponse second=service.checkout(fixture.owner(),"case_sensitive_123",new CheckoutRequest(fixture.address()));
+        CheckoutReceiptResponse second=service.checkout(fixture.owner(),"case_sensitive_123",new CheckoutRequest(fixture.address(), 1L, null));
         assertThat(second.getOrder().getId()).isNotEqualTo(first.getOrder().getId());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cart_items WHERE id=?",Integer.class,added)).isZero();
         assertThat(jdbc.queryForList("SELECT idempotency_key FROM checkout_receipts ORDER BY id",String.class))
@@ -382,13 +382,13 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
             return com.example.demo.fixture.voucher.VoucherFixtures.grant(jdbc, ((Number)row.get("voucher_id")).longValue(), fixture.owner(), ((Number)row.get("voucher_customer_usage_id")).longValue(), java.time.Instant.now().minusSeconds(1));
         });
         cartVouchers.applyVoucher(fixture.owner(), grant);
-        var receipt = service.checkout(fixture.owner(), "Voucher_success_key_123", new CheckoutRequest(fixture.address()));
-        assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(receipt.getOrder().getMerchandiseTotal().getAmount().subtract(BigInteger.valueOf(50)));
+        var receipt = service.checkout(fixture.owner(), "Voucher_success_key_123", new CheckoutRequest(fixture.address(), 1L, null));
+        assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(receipt.getOrder().getMerchandiseTotal().getAmount().subtract(BigInteger.valueOf(50)).add(BigInteger.valueOf(30_000)));
         assertThat(jdbc.queryForObject("SELECT state FROM voucher_entitlements WHERE id=?", String.class, grant)).isEqualTo("CONSUMED");
         assertThat(jdbc.queryForObject("SELECT state FROM voucher_entitlements WHERE id=?", String.class, other)).isEqualTo("AVAILABLE");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM voucher_redemptions WHERE order_id=?", Integer.class, receipt.getOrder().getId())).isOne();
         assertThat(jdbc.queryForObject("SELECT voucher_entitlement_id FROM carts WHERE id=?", Long.class, fixture.cart())).isNull();
-        assertThat(jdbc.queryForObject("SELECT receipt_version FROM checkout_receipts WHERE order_id=?", Integer.class, receipt.getOrder().getId())).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT receipt_version FROM checkout_receipts WHERE order_id=?", Integer.class, receipt.getOrder().getId())).isEqualTo(4);
         Long laterRow=transactions.execute(tx -> com.example.demo.fixture.checkout.CheckoutFixtures.additionalItem(entities,fixture.cart(),true).getId());
         cartVouchers.applyVoucher(fixture.owner(),other);
         var originalDetail=orderReads.getOrder(fixture.owner(),receipt.getOrder().getId());
@@ -401,7 +401,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
         assertThat(summary.getVoucherDiscount().getAmount()).isEqualTo(BigInteger.valueOf(50));
         assertThatThrownBy(() -> jdbc.update("UPDATE voucher_redemptions SET title_snapshot='Changed' WHERE order_id=?",receipt.getOrder().getId())).hasStackTraceContaining("immutable");
         assertThatThrownBy(() -> jdbc.update("DELETE FROM voucher_redemptions WHERE order_id=?",receipt.getOrder().getId())).hasStackTraceContaining("immutable");
-        assertThat(service.checkout(fixture.owner(), "Voucher_success_key_123", new CheckoutRequest(fixture.address()))).usingRecursiveComparison().isEqualTo(receipt);
+        assertThat(service.checkout(fixture.owner(), "Voucher_success_key_123", new CheckoutRequest(fixture.address(), 1L, null))).usingRecursiveComparison().isEqualTo(receipt);
         assertThat(jdbc.queryForObject("SELECT redeemed_count FROM vouchers WHERE id=(SELECT voucher_id FROM voucher_entitlements WHERE id=?)", Long.class, grant)).isEqualTo(1L);
         assertThat(jdbc.queryForObject("SELECT voucher_entitlement_id FROM carts WHERE id=?",Long.class,fixture.cart())).isEqualTo(other);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cart_items WHERE id=?",Long.class,laterRow)).isOne();
@@ -411,7 +411,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
         long grant = voucherGrant(); cartVouchers.applyVoucher(fixture.owner(), grant);
         var before = jdbc.queryForMap("SELECT * FROM cart_items WHERE id=?", fixture.item());
         jdbc.update("UPDATE vouchers SET enabled=FALSE WHERE id=(SELECT voucher_id FROM voucher_entitlements WHERE id=?)", grant);
-        assertThatThrownBy(() -> service.checkout(fixture.owner(), "Voucher_invalid_key_123", new CheckoutRequest(fixture.address())))
+        assertThatThrownBy(() -> service.checkout(fixture.owner(), "Voucher_invalid_key_123", new CheckoutRequest(fixture.address(), 1L, null)))
             .isInstanceOf(com.example.demo.common.exception.ApplicationException.class)
             .satisfies(f -> assertThat(((com.example.demo.common.exception.ApplicationException)f).getStatus()).isEqualTo(409));
         assertThat(jdbc.queryForMap("SELECT * FROM cart_items WHERE id=?", fixture.item())).isEqualTo(before);
@@ -432,7 +432,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
             jdbc.execute("CREATE CONSTRAINT TRIGGER ct_voucher_test_commit AFTER INSERT ON checkout_receipts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION voucher_test_commit()");
         }
         try {
-            assertThatThrownBy(() -> service.checkout(fixture.owner(),"Voucher_rollback_123",new CheckoutRequest(fixture.address()))).isInstanceOf(RuntimeException.class);
+            assertThatThrownBy(() -> service.checkout(fixture.owner(),"Voucher_rollback_123",new CheckoutRequest(fixture.address(), 1L, null))).isInstanceOf(RuntimeException.class);
             assertNoCommittedCheckout();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM voucher_redemptions",Long.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT redeemed_count FROM vouchers",Long.class)).isZero();
@@ -444,7 +444,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
             if (failure.equals("RECEIPT")) jdbc.execute("ALTER TABLE checkout_receipts DROP CONSTRAINT ck_voucher_test_receipt");
             if (failure.equals("COMMIT")) { jdbc.execute("DROP TRIGGER ct_voucher_test_commit ON checkout_receipts"); jdbc.execute("DROP FUNCTION voucher_test_commit()"); }
         }
-        assertThat(service.checkout(fixture.owner(),"Voucher_rollback_123",new CheckoutRequest(fixture.address())).getOrder()).isNotNull();
+        assertThat(service.checkout(fixture.owner(),"Voucher_rollback_123",new CheckoutRequest(fixture.address(), 1L, null)).getOrder()).isNotNull();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM voucher_redemptions",Long.class)).isOne();
     }
     @org.junit.jupiter.params.ParameterizedTest
@@ -454,7 +454,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
         jdbc.update("UPDATE product_variants SET base_price=1 WHERE id=?",fixture.variant());
         jdbc.update("UPDATE vouchers SET discount_type='PERCENTAGE',discount_value=? WHERE id=(SELECT voucher_id FROM voucher_entitlements WHERE id=?)",new java.math.BigDecimal(percent),grant);
         cartVouchers.applyVoucher(fixture.owner(),grant);
-        var receipt=service.checkout(fixture.owner(),"Voucher_percent_123",new CheckoutRequest(fixture.address()));
+        var receipt=service.checkout(fixture.owner(),"Voucher_percent_123",new CheckoutRequest(fixture.address(), 1L, null));
         var v2=(com.example.demo.checkout.dto.response.CheckoutOrderReceiptV2)receipt.getOrder();
         assertThat(v2.getVoucherDiscount().getAmount()).isZero();
         assertThat(v2.getVoucher()).isNotNull();
@@ -467,7 +467,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
         jdbc.update("UPDATE vouchers SET minimum_subtotal=3000 WHERE id=(SELECT voucher_id FROM voucher_entitlements WHERE id=?)",grant);
         cartVouchers.applyVoucher(fixture.owner(),grant);
         jdbc.update("UPDATE products SET status='ARCHIVED' WHERE id=?",fixture.product());
-        assertThatThrownBy(() -> service.checkout(fixture.owner(),"Voucher_minimum_123",new CheckoutRequest(fixture.address())))
+        assertThatThrownBy(() -> service.checkout(fixture.owner(),"Voucher_minimum_123",new CheckoutRequest(fixture.address(), 1L, null)))
             .isInstanceOf(com.example.demo.voucher.exception.CheckoutVoucherNotApplicableException.class)
             .satisfies(f -> assertThat(((com.example.demo.common.exception.ApplicationException)f).getProperties()).containsEntry("reason","MINIMUM_SUBTOTAL_NOT_MET"));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders",Long.class)).isZero();
@@ -479,12 +479,12 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
 
     @Test void history_shouldSortByDiscountedPayableAcrossTwoActualPurchases() {
         long firstGrant=voucherGrant();cartVouchers.applyVoucher(fixture.owner(),firstGrant);
-        var first=service.checkout(fixture.owner(),"History_sort_first_123",new CheckoutRequest(fixture.address()));
+        var first=service.checkout(fixture.owner(),"History_sort_first_123",new CheckoutRequest(fixture.address(), 1L, null));
         transactions.executeWithoutResult(tx -> com.example.demo.fixture.checkout.CheckoutFixtures.additionalItem(entities,fixture.cart(),true));
         long secondGrant=voucherGrant();
         jdbc.update("UPDATE vouchers SET discount_value=500 WHERE id=(SELECT voucher_id FROM voucher_entitlements WHERE id=?)",secondGrant);
         cartVouchers.applyVoucher(fixture.owner(),secondGrant);
-        var second=service.checkout(fixture.owner(),"History_sort_second_123",new CheckoutRequest(fixture.address()));
+        var second=service.checkout(fixture.owner(),"History_sort_second_123",new CheckoutRequest(fixture.address(), 1L, null));
         assertThat(first.getOrder().getMerchandiseTotal().getAmount()).isEqualTo(second.getOrder().getMerchandiseTotal().getAmount());
         assertThat(orderReads.listOrders(fixture.owner(),new com.example.demo.order.dto.request.OrderListRequest(0,20,null,"payableTotal,asc")).getItems())
             .extracting(com.example.demo.order.dto.response.OrderSummaryResponse::getId).containsExactly(second.getOrder().getId(),first.getOrder().getId());

@@ -86,7 +86,7 @@ class AdminVoucherIT extends CheckoutIntegrationSupport {
                 .content(json.writeValueAsString(Map.of("walletEntitlementId", grant)))).andExpect(status().isOk());
         JsonNode order = purchase().path("order");
         assertThat(order.path("voucherDiscount").path("amount").asInt()).isEqualTo(discount);
-        assertThat(order.path("payableTotal").path("amount").asInt()).isEqualTo(1000 - discount);
+        assertThat(order.path("payableTotal").path("amount").asInt()).isEqualTo(31_000 - discount);
 
         mvc.perform(admin(patch(BASE + "/" + id).contentType("application/json")
                 .content("{\"title\":\"Updated\",\"description\":null}"))).andExpect(status().isOk())
@@ -152,7 +152,7 @@ class AdminVoucherIT extends CheckoutIntegrationSupport {
         CountDownLatch commit = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
             var purchase = pool.submit(() -> transactions.execute(tx -> {
-                var receipt = checkout.checkout(fixture.owner(), "Admin_vs_redemption_42", new CheckoutRequest(fixture.address()));
+                var receipt = checkout.checkout(fixture.owner(), "Admin_vs_redemption_42", new CheckoutRequest(fixture.address(), 1L, null));
                 redeemed.countDown();
                 await(commit);
                 return receipt;
@@ -163,7 +163,7 @@ class AdminVoucherIT extends CheckoutIntegrationSupport {
                 assertThat(awaitVoucherLock()).isTrue();
                 commit.countDown();
                 assertThat(disabling.get(10, TimeUnit.SECONDS).getRedeemedCount()).isOne();
-                assertThat(checkout.checkout(fixture.owner(), "Admin_vs_redemption_42", new CheckoutRequest(fixture.address())))
+                assertThat(checkout.checkout(fixture.owner(), "Admin_vs_redemption_42", new CheckoutRequest(fixture.address(), 1L, null)))
                         .usingRecursiveComparison().isEqualTo(purchase.get(10, TimeUnit.SECONDS));
             } finally {
                 commit.countDown();
@@ -227,7 +227,7 @@ class AdminVoucherIT extends CheckoutIntegrationSupport {
     private JsonNode purchase() throws Exception {
         return body(mvc.perform(post("/api/me/cart/checkout").header("Authorization", customer)
                 .header("Idempotency-Key", "Admin_voucher_test_key").contentType("application/json")
-                .content(json.writeValueAsString(Map.of("addressId", fixture.address())))).andExpect(status().isCreated()));
+                .content(json.writeValueAsString(Map.of("addressId", fixture.address(), "paymentMethodId", 1L)))).andExpect(status().isCreated()));
     }
 
     private MockHttpServletRequestBuilder admin(MockHttpServletRequestBuilder request) {

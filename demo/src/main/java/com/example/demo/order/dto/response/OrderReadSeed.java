@@ -29,14 +29,23 @@ public final class OrderReadSeed {
         BigDecimal voucherDiscount;
         com.example.demo.voucher.dto.response.VoucherSnapshot voucherSnapshot;
         String voucherSnapshotJson;
+        BigDecimal shippingFee;
+        Long paymentMethodId;
+        String note;
         public Header(Long id,String number,Instant placed,OrderStatus status,BigDecimal payable,BigDecimal merchandise,
                 String name,String phone,String address,Instant cancelled,Instant completed,String reason,BigDecimal discount,
                 com.example.demo.voucher.dto.response.VoucherSnapshot snapshot) {
-            this(id,number,placed,status,payable,merchandise,name,phone,address,cancelled,completed,reason,discount,snapshot,null);
+            this(id,number,placed,status,payable,merchandise,name,phone,address,cancelled,completed,reason,discount,snapshot,null,BigDecimal.ZERO,null,null);
         }
         public Header(Long id,String number,Instant placed,OrderStatus status,BigDecimal payable,BigDecimal merchandise,
                 String name,String phone,String address,Instant cancelled,Instant completed,String reason,BigDecimal discount,String json) {
-            this(id,number,placed,status,payable,merchandise,name,phone,address,cancelled,completed,reason,discount,null,json);
+            this(id,number,placed,status,payable,merchandise,name,phone,address,cancelled,completed,reason,discount,null,json,BigDecimal.ZERO,null,null);
+        }
+        public Header(Long id, String number, Instant placed, OrderStatus status, BigDecimal payable, BigDecimal merchandise,
+                String name, String phone, String address, Instant cancelled, Instant completed, String reason, BigDecimal discount,
+                String json, BigDecimal shippingFee, Long paymentMethodId, String note) {
+            this(id, number, placed, status, payable, merchandise, name, phone, address, cancelled, completed, reason,
+                    discount, null, json, shippingFee, paymentMethodId, note);
         }
         public Header(Long id,String number,Instant placed,OrderStatus status,BigDecimal payable,BigDecimal merchandise,
                 String name,String phone,String address,Instant cancelled,Instant completed,String reason) {

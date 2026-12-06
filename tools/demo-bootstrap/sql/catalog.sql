@@ -11,9 +11,15 @@ WHERE s.kind='categories' AND r.parent_category_id IS NOT NULL ORDER BY r.id;
 INSERT INTO brands(id,code,name)
 SELECT r.id,r.code,r.name FROM bootstrap_rows s CROSS JOIN LATERAL jsonb_populate_record(NULL::brands,s.body) r
 WHERE s.kind='brands' ORDER BY r.id;
-INSERT INTO products(id,category_id,brand_id,name,description,status,sale_percentage,sale_enabled,sale_starts_at,sale_ends_at)
-SELECT r.id,r.category_id,r.brand_id,r.name,r.description,r.status,r.sale_percentage,r.sale_enabled,r.sale_starts_at,r.sale_ends_at
+-- The reviewed artifact describes per-product configurations, so each seeded sale gets its own row.
+INSERT INTO direct_discounts(id,name,percentage,enabled,starts_at,ends_at)
+SELECT (body->>'id')::uuid,body->>'name',(body->>'sale_percentage')::numeric,
+       (body->>'sale_enabled')::boolean,(body->>'sale_starts_at')::timestamptz,(body->>'sale_ends_at')::timestamptz
+FROM bootstrap_rows WHERE kind='products' AND body->>'sale_percentage' IS NOT NULL;
+INSERT INTO products(id,category_id,brand_id,name,description,status,direct_discount_id)
+SELECT r.id,r.category_id,r.brand_id,r.name,r.description,r.status,d.id
 FROM bootstrap_rows s CROSS JOIN LATERAL jsonb_populate_record(NULL::products,s.body) r
+LEFT JOIN direct_discounts d ON d.id=r.id
 WHERE s.kind='products' ORDER BY r.id;
 INSERT INTO product_variants(id,product_id,sku,option_combination,selling_price,base_price,technical_specifications)
 SELECT r.id,r.product_id,r.sku,r.option_combination,r.base_price,r.base_price,r.technical_specifications
