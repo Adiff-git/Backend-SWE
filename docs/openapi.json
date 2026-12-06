@@ -3,7 +3,7 @@
   "info": {
     "title": "Backend-SWE API",
     "version": "1.3.0",
-    "description": "Source-derived current Backend-SWE contract, reviewed 2026-11-21 at draft/version-1 commit 5585ddd. Includes authentication/email/Google, profiles/addresses, search/filter/catalog/media/wishlist, behavior tracking, Inventory availability, Cart, atomic Checkout, Order history/cancellation, owned Voucher wallet, verified product reviews/ratings with optional images, and product recommendations. Inventory reservation/completion internals, admin granting, payment, shipping-to-completed/received/failed and Voucher cancellation-quota policy do not expose new HTTP routes. Root bearer security is overridden for public operations. Authorities are current database grants, not OAuth scopes. Exact VND JSON integers may exceed JavaScript safe precision. Examples are synthetic. No runtime Swagger access or security policy is changed."
+    "description": "Source-reviewed API contract for Backend-SWE. Includes customer, admin catalog, inventory, orders, voucher, sharing and OAuth routes. Checkout requires an active payment method, adds fixed shipping, and supports an optional order note. Catalog prices include any active direct discount linked to the product. Bearer requirements describe current application authorities. VND amounts are exact JSON integers."
   },
   "servers": [
     {
@@ -12,9 +12,18 @@
     }
   ],
   "tags": [
-    {"name": "Admin Sales", "description": "UC-030 read-only completed-order sales analytics"},
-    {"name": "Admin Customers", "description": "UC-048 customer access administration"},
-    {"name": "Admin Orders", "description": "UC-044 current-session administrative order processing"},
+    {
+      "name": "Admin Sales",
+      "description": "UC-030 read-only completed-order sales analytics"
+    },
+    {
+      "name": "Admin Customers",
+      "description": "UC-048 customer access administration"
+    },
+    {
+      "name": "Admin Orders",
+      "description": "UC-044 current-session administrative order processing"
+    },
     {
       "name": "Authentication",
       "description": "Sessions and local credentials."
@@ -78,6 +87,12 @@
     {
       "name": "Recommendations",
       "description": "Published product recommendations and safe fallback ranking."
+    },
+    {
+      "name": "Admin Catalog"
+    },
+    {
+      "name": "Product Sharing"
     }
   ],
   "security": [
@@ -4503,6 +4518,30 @@
         ]
       }
     },
+    "/api/categories": {
+      "get": {
+        "operationId": "listCategories",
+        "tags": ["Catalog"],
+        "summary": "List storefront categories",
+        "description": "Returns all categories sorted by name and ID. Use id as categoryId in GET /api/products.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Category list. An empty taxonomy returns an empty array.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryListItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/products": {
       "get": {
         "operationId": "listProducts",
@@ -4620,7 +4659,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Published products with deterministic representative variant, exact display price and observed sellable availability. Null representative/price/availability are paired for retained orphan listings. Stock does not filter search results.",
+            "description": "Published products with display pricing, sellable availability, average rating, review count and units sold from completed orders. Null representative/price/availability are paired for retained orphan listings. Stock does not filter search results.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4773,23 +4812,14 @@
         ],
         "operationId": "attachProductImage",
         "summary": "Attach an owned completed upload to a product",
-        "description": "Current ROLE_ADMIN and ownership of COMPLETED source required. Complete upload first. Validate actual image (up to 10485760 bytes); no remote URL upload. Gallery max ten, one primary, distinct order and no duplicate content. Same source/metadata replay returns 200; incompatible replay 409. Attachment creates a distinct durable product image, not a signed URL response. A product may be unpublished while an administrator manages its gallery. Errors use plain RFC 9457 ProblemDetail; do not require legacy timestamp/message/path/fieldErrors extensions.",
+        "description": "Legacy administrative alias. Supply current product and taxonomy revisions with the completed upload ID.",
         "responses": {
           "201": {
-            "description": "Successful response.",
+            "description": "Image attached.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AttachedProductImage"
-                },
-                "example": {
-                  "imageId": "00000000-0000-4000-8000-000000000001",
-                  "productId": "00000000-0000-4000-8000-000000000003",
-                  "altText": "Front view",
-                  "width": 640,
-                  "height": 480,
-                  "displayOrder": 0,
-                  "isPrimary": true
+                  "$ref": "#/components/schemas/AdminCatalogLegacyAttachment"
                 }
               }
             },
@@ -4828,20 +4858,11 @@
             "$ref": "#/components/responses/503"
           },
           "200": {
-            "description": "Idempotent replay of existing attachment.",
+            "description": "Existing attachment replay.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AttachedProductImage"
-                },
-                "example": {
-                  "imageId": "00000000-0000-4000-8000-000000000001",
-                  "productId": "00000000-0000-4000-8000-000000000003",
-                  "altText": "Front view",
-                  "width": 640,
-                  "height": 480,
-                  "displayOrder": 0,
-                  "isPrimary": true
+                  "$ref": "#/components/schemas/AdminCatalogLegacyAttachment"
                 }
               }
             },
@@ -4867,7 +4888,9 @@
                 "imageId": "00000000-0000-4000-8000-000000000001",
                 "altText": "Front view",
                 "isPrimary": true,
-                "displayOrder": 0
+                "displayOrder": 0,
+                "expectedVersion": "0",
+                "expectedTaxonomyVersion": "0"
               }
             }
           }
@@ -8218,6 +8241,69 @@
         }
       }
     },
+    "/api/me/payment-methods": {
+      "get": {
+        "tags": [
+          "Checkout"
+        ],
+        "operationId": "listPaymentMethods",
+        "summary": "List active checkout payment methods",
+        "description": "Requires MANAGE_CHECKOUT. Methods are ordered by ID. COD is the initial active method.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active payment methods.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 1,
+                        "maximum": 9223372036854775807
+                      },
+                      "code": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "code",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "example": [
+                  {
+                    "id": 1,
+                    "code": "COD",
+                    "name": "Thanh toán khi nhận hàng"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Missing MANAGE_CHECKOUT."
+          }
+        }
+      }
+    },
     "/api/me/cart/checkout": {
       "post": {
         "tags": [
@@ -8225,7 +8311,7 @@
         ],
         "operationId": "checkout",
         "summary": "Place an order or replay its original successful receipt",
-        "description": "Address-only request/fingerprint; selected grant captured from locked Cart, never request input. Revalidate publication/full stock, skip unavailable rows, and calculate base from included lines. No eligible rows422 with skippedItems. Invalid captured Voucher409 VOUCHER_NOT_APPLICABLE plus safe reason, with no cleanup or undiscounted fallback. Voucher locks precede one authoritative timestamp/expiry validation. Atomically persist order/items, reserved-only Inventory, chosen-grant consumption/redemption/quota, included-row removal, selection clear and immutable receipt; failures roll back all and leave key reusable. Remaining/skipped rows and other grants survive. Receipt-first lookup and acquired/busy-fence committed rechecks return original201; only genuinely uncommitted processing yields409 CHECKOUT_IN_PROGRESS. Matching address command required, even if address was later deleted. Replay does not read/reprice/mutate current Cart/Voucher/Inventory/order. New receipts have Voucher fields; old receipts retain exact legacy shape. MANAGE_CHECKOUT alone suffices. No query. Missing body400; unsupported nonempty media415.",
+        "description": "Requires MANAGE_CHECKOUT and a positive addressId and paymentMethodId. Only active payment methods are accepted for new orders. Note is optional and stored on the order. Checkout locks Cart and revalidates selected items and voucher. The 30,000 VND shipping fee is added after any voucher discount. Cart finalTotal excludes shipping. Ineligible lines are skipped, and no eligible items yields 422. The operation atomically creates the order, reserves inventory, redeems any voucher, removes purchased Cart lines and stores an immutable receipt. The idempotency key is bound to address, payment method and note. Retry returns the original 201, while a different command with the same key yields 409. Pre-v4 receipts can be replayed with the same address, the COD ID and no note and retain their original shape.",
         "security": [
           {
             "bearerAuth": []
@@ -8301,7 +8387,7 @@
                           "currency": "VND"
                         },
                         "payableTotal": {
-                          "amount": 180000,
+                          "amount": 210000,
                           "currency": "VND"
                         },
                         "voucherDiscount": {
@@ -8329,7 +8415,13 @@
                             "currency": "VND"
                           },
                           "redeemedAt": "2026-11-20T13:00:00.000000Z"
-                        }
+                        },
+                        "shippingFee": {
+                          "amount": 30000,
+                          "currency": "VND"
+                        },
+                        "paymentMethodId": 1,
+                        "note": "Gọi trước khi giao giúp tôi."
                       },
                       "skippedItems": []
                     }
@@ -8563,7 +8655,9 @@
                 "$ref": "#/components/schemas/CheckoutRequest"
               },
               "example": {
-                "addressId": 201
+                "addressId": 201,
+                "paymentMethodId": 1,
+                "note": "Gọi trước khi giao giúp tôi."
               }
             },
             "application/*+json": {
@@ -8571,7 +8665,9 @@
                 "$ref": "#/components/schemas/CheckoutRequest"
               },
               "example": {
-                "addressId": 201
+                "addressId": 201,
+                "paymentMethodId": 1,
+                "note": "Gọi trước khi giao giúp tôi."
               }
             }
           }
@@ -8871,7 +8967,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "/api/me/reviews/{reviewId}; identifier for PATCH, not a GET endpoint."
+                "description": "/api/me/reviews/{reviewId}; Resource for PATCH and DELETE."
               }
             },
             "content": {
@@ -8985,7 +9081,228 @@
         ]
       }
     },
+    "/api/me/reviews": {
+      "get": {
+        "operationId": "listOwnedReviews",
+        "summary": "List your reviews",
+        "description": "Returns reviews authored by the authenticated account, including reviews of products removed from the catalog. Defaults to newest first, 20 per page. Filters combine using AND.",
+        "tags": [
+          "Reviews"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647,
+              "default": 0
+            },
+            "description": "Canonical unsigned decimal, zero-based."
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Canonical unsigned decimal."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "createdAt,asc",
+                "createdAt,desc",
+                "rating,asc",
+                "rating,desc"
+              ],
+              "default": "createdAt,desc"
+            },
+            "description": "Review ID descending breaks every tie."
+          },
+          {
+            "name": "rating",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            },
+            "description": "Exactly one ASCII digit1-5. Empty, literal null, sets and repeated values are rejected."
+          },
+          {
+            "name": "hasImages",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Exactly lowercase true/false; omission means either state. Presence uses attached image references, independent of URL signing."
+          },
+          {
+            "name": "hasComment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Exactly lowercase true/false; omission means either state. Presence requires a character outside the fixed Unicode White_Space set."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated review history.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnedReviewPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed identifier, unsupported/duplicate or invalid query input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Supplied bearer credential is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "MANAGE_ORDER authority missing.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-authorities": [
+          "MANAGE_ORDER"
+        ]
+      }
+    },
     "/api/me/reviews/{reviewId}": {
+      "delete": {
+        "operationId": "deleteOwnedReview",
+        "summary": "Delete your review",
+        "description": "Deletes the review and its image references. The uploaded images remain stored. The same completed order item can be reviewed again.",
+        "tags": [
+          "Reviews"
+        ],
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "description": ""
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Review deleted.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid review identifier.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/current ACTIVE identity unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "MANAGE_ORDER authority missing.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Review missing or owned by another account.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-authorities": [
+          "MANAGE_ORDER"
+        ]
+      },
       "patch": {
         "operationId": "updateOwnedReview",
         "summary": "Edit an owned review",
@@ -9370,6 +9687,4448 @@
             }
           }
         }
+      }
+    },
+    "/api/admin/catalog/products": {
+      "get": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "listAdminCatalogProducts",
+        "summary": "List catalog products",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "description": "Repeat status for multiple states. includeDescendants requires categoryId.",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "in": "query"
+          },
+          {
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "in": "query"
+          },
+          {
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query"
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id,asc",
+                "id,desc",
+                "name,asc",
+                "name,desc"
+              ],
+              "default": "id,asc"
+            },
+            "in": "query"
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "query"
+          },
+          {
+            "name": "brandId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "query"
+          },
+          {
+            "name": "includeDescendants",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query"
+          },
+          {
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "DRAFT",
+                  "PUBLISHED",
+                  "UNPUBLISHED",
+                  "ARCHIVED"
+                ]
+              }
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogProductPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "createAdminCatalogProduct",
+        "summary": "Create a draft product",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "categoryId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "brandId": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "expectedBrandVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "description": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "categoryId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogProductDetail"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "URI of the existing detail or list resource.",
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog data or publication readiness validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/products/{id}": {
+      "get": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "getAdminCatalogProduct",
+        "summary": "Get product and publication readiness",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogProductDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "updateAdminCatalogProduct",
+        "summary": "Update product fields",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "description": "Supply at least one editable field. Supply expectedBrandVersion when changing to a nonnull brand.",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "categoryId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "brandId": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "expectedBrandVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "description": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "expectedTaxonomyVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogProductDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog data or publication readiness validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/products/{id}/publish": {
+      "post": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "publishAdminCatalogProduct",
+        "summary": "Publish a product",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "expectedTaxonomyVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogProductDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog data or publication readiness validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/products/{id}/unpublish": {
+      "post": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "unpublishAdminCatalogProduct",
+        "summary": "Unpublish a product",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "expectedTaxonomyVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogProductDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog data or publication readiness validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/products/{id}/archive": {
+      "post": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "archiveAdminCatalogProduct",
+        "summary": "Archive a product",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "expectedTaxonomyVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogProductDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog data or publication readiness validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/products/{id}/restore": {
+      "post": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "restoreAdminCatalogProduct",
+        "summary": "Restore a product",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "expectedTaxonomyVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogProductDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog data or publication readiness validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/categories": {
+      "get": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "listAdminCatalogCategories",
+        "summary": "List catalog categories",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "in": "query"
+          },
+          {
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "in": "query"
+          },
+          {
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query"
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id,asc",
+                "id,desc",
+                "name,asc",
+                "name,desc"
+              ],
+              "default": "id,asc"
+            },
+            "in": "query"
+          },
+          {
+            "name": "parentCategoryId",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                },
+                {
+                  "const": "root"
+                }
+              ]
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogCategoryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "createAdminCatalogCategory",
+        "summary": "Create a catalog category",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "parentCategoryId": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "expectedTaxonomyVersion",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogCategoryMutation"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "URI of the existing detail or list resource.",
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/categories/{id}": {
+      "get": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "getAdminCatalogCategory",
+        "summary": "Get a catalog category",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogCategoryDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "updateAdminCatalogCategory",
+        "summary": "Update a catalog category",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "parentCategoryId": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "expectedTaxonomyVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogCategoryMutation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "deleteAdminCatalogCategory",
+        "summary": "Delete an unused catalog category",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          },
+          {
+            "name": "expectedVersion",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$",
+              "description": "Nonnegative BIGINT revision encoded as a decimal string."
+            },
+            "in": "query"
+          },
+          {
+            "name": "expectedTaxonomyVersion",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$",
+              "description": "Nonnegative BIGINT revision encoded as a decimal string."
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted or detached."
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/brands": {
+      "get": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "listAdminCatalogBrands",
+        "summary": "List catalog brands",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "in": "query"
+          },
+          {
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "in": "query"
+          },
+          {
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query"
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id,asc",
+                "id,desc",
+                "name,asc",
+                "name,desc",
+                "code,asc",
+                "code,desc"
+              ],
+              "default": "id,asc"
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogPageBrand"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "createAdminCatalogBrand",
+        "summary": "Create a catalog brand",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                  }
+                },
+                "required": [
+                  "code",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogBrand"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "URI of the existing detail or list resource.",
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/brands/{id}": {
+      "get": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "getAdminCatalogBrand",
+        "summary": "Get a catalog brand",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogBrand"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "updateAdminCatalogBrand",
+        "summary": "Rename a catalog brand",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogBrand"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "deleteAdminCatalogBrand",
+        "summary": "Delete an unused catalog brand",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          },
+          {
+            "name": "expectedVersion",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$",
+              "description": "Nonnegative BIGINT revision encoded as a decimal string."
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted or detached."
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/products/{productId}/variants": {
+      "get": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "listAdminCatalogVariants",
+        "summary": "List owned variants",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogVariantList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "createAdminCatalogVariant",
+        "summary": "Create a variant",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "sku": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sellingPrice": {
+                    "$ref": "#/components/schemas/SellingPrice"
+                  },
+                  "options": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "technicalSpecifications": {
+                    "type": "object",
+                    "properties": {
+                      "schema_version": {
+                        "const": 1
+                      },
+                      "values": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "object"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "schema_version",
+                      "values"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "expectedTaxonomyVersion",
+                  "sku",
+                  "sellingPrice"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogVariantMutation"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "URI of the existing detail or list resource.",
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog data or publication readiness validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/products/{productId}/variants/{variantId}": {
+      "patch": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "updateAdminCatalogVariant",
+        "summary": "Update a variant",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "description": "Supply at least one editable field. Options and technical specifications replace the supplied document as a whole.",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          },
+          {
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "sku": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sellingPrice": {
+                    "$ref": "#/components/schemas/SellingPrice"
+                  },
+                  "options": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "technicalSpecifications": {
+                    "type": "object",
+                    "properties": {
+                      "schema_version": {
+                        "const": 1
+                      },
+                      "values": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "object"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "schema_version",
+                      "values"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "expectedTaxonomyVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogVariantMutation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog data or publication readiness validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/products/{productId}/variants/{variantId}/enable": {
+      "post": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "enableAdminCatalogVariant",
+        "summary": "Enable a variant",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          },
+          {
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "expectedTaxonomyVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogVariantMutation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog data or publication readiness validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/products/{productId}/variants/{variantId}/disable": {
+      "post": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "disableAdminCatalogVariant",
+        "summary": "Disable a variant",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          },
+          {
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "expectedTaxonomyVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogVariantMutation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog data or publication readiness validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/products/{productId}/variants/{variantId}/specifications": {
+      "get": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "getAdminCatalogSpecifications",
+        "summary": "Get variant specifications",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          },
+          {
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogSpecifications"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "replaceAdminCatalogSpecifications",
+        "summary": "Replace variant specifications",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          },
+          {
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "technicalSpecifications": {
+                    "type": "object",
+                    "properties": {
+                      "schema_version": {
+                        "const": 1
+                      },
+                      "values": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "object"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "schema_version",
+                      "values"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "expectedTaxonomyVersion",
+                  "technicalSpecifications"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogVariantMutation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog data or publication readiness validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/products/{product}/images": {
+      "get": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "getAdminCatalogGallery",
+        "summary": "Get active product images",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "product",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogGallery"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "attachAdminCatalogImage",
+        "summary": "Attach a completed image upload",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "description": "imageId is the completed upload owned by the current administrator.",
+        "parameters": [
+          {
+            "name": "product",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "imageId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "altText": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "isPrimary": {
+                    "type": "boolean"
+                  },
+                  "displayOrder": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "expectedTaxonomyVersion",
+                  "imageId",
+                  "altText"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogAttachment"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "URI of the existing detail or list resource.",
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Exact attachment replay at the current revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogAttachment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog data or publication readiness validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/products/{product}/images/primary": {
+      "put": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "setAdminCatalogPrimaryImage",
+        "summary": "Set the primary image",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "product",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "imageId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "expectedTaxonomyVersion",
+                  "imageId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogGallery"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog data or publication readiness validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/products/{product}/images/order": {
+      "put": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "reorderAdminCatalogImages",
+        "summary": "Reorder all active images",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "product",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "expectedTaxonomyVersion": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$",
+                    "description": "Nonnegative BIGINT revision encoded as a decimal string."
+                  },
+                  "imageIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "expectedTaxonomyVersion",
+                  "imageIds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCatalogGallery"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Use application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog data or publication readiness validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/products/{product}/images/{image}": {
+      "delete": {
+        "tags": [
+          "Admin Catalog"
+        ],
+        "operationId": "detachAdminCatalogImage",
+        "summary": "Detach an active image",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "product",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          },
+          {
+            "name": "image",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path"
+          },
+          {
+            "name": "expectedVersion",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$",
+              "description": "Nonnegative BIGINT revision encoded as a decimal string."
+            },
+            "in": "query"
+          },
+          {
+            "name": "expectedTaxonomyVersion",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$",
+              "description": "Nonnegative BIGINT revision encoded as a decimal string."
+            },
+            "in": "query"
+          },
+          {
+            "name": "replacementImageId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted or detached."
+          },
+          "400": {
+            "description": "Invalid input, query, identifier or revision.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target or referenced resource is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or catalog conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required catalog dependency is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/products/{productId}/share-link": {
+      "post": {
+        "operationId": "getOrCreateProductShareLink",
+        "summary": "Get or lazily create a stable Product share link",
+        "description": "Send no request body or query parameters. Each accepted request increments the share-request counter.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stable link for a public Product",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductShareLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid UUID or unexpected body or query parameters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Supplied Bearer token was rejected.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product is absent or inaccessible",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Share request limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds until the rate-limit window resets",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Link allocation or persistence unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Product Sharing"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/s/{shortCode}": {
+      "parameters": [
+        {
+          "name": "shortCode",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z]{8}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "resolveProductShareLink",
+        "summary": "Read the social preview and Product navigation link",
+        "responses": {
+          "200": {
+            "description": "Product preview and navigation",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Supplied Bearer token was rejected.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Generic unavailable page for invalid, unknown, or unavailable links",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Resolution rate limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds until the rate-limit window resets",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Resolution temporarily unavailable",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Product Sharing"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "head": {
+        "operationId": "headProductShareLink",
+        "summary": "Check the status and headers of a share link without counting a visit",
+        "responses": {
+          "200": {
+            "description": "Product is available",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Supplied Bearer token was rejected"
+          },
+          "404": {
+            "description": "Link or Product unavailable",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Resolution rate limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds until the rate-limit window resets",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Resolution temporarily unavailable",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Referrer-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Product Sharing"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     }
   },
@@ -11610,6 +16369,26 @@
         ],
         "additionalProperties": false
       },
+      "CategoryListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parentCategoryId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Parent category ID. Null for a root category."
+          }
+        },
+        "required": ["id", "name", "parentCategoryId"],
+        "additionalProperties": false
+      },
       "CategorySummary": {
         "type": "object",
         "properties": {
@@ -11868,7 +16647,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ProductListingItem"
+              "$ref": "#/components/schemas/ProductSearchListingItem"
             }
           },
           "page": {
@@ -11893,6 +16672,16 @@
       "AttachProductImageRequest": {
         "type": "object",
         "properties": {
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "description": "Nonnegative BIGINT revision encoded as a decimal string."
+          },
+          "expectedTaxonomyVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "description": "Nonnegative BIGINT revision encoded as a decimal string."
+          },
           "imageId": {
             "type": "string",
             "format": "uuid",
@@ -11900,20 +16689,19 @@
           },
           "altText": {
             "type": "string",
-            "minLength": 1,
-            "description": "Nonblank alternative text."
+            "minLength": 1
           },
           "isPrimary": {
-            "type": "boolean",
-            "description": "Omission: true for first image, otherwise false. First image cannot explicitly be non-primary."
+            "type": "boolean"
           },
           "displayOrder": {
             "type": "integer",
-            "minimum": 0,
-            "description": "Omit to append; explicit occupied order conflicts."
+            "minimum": 0
           }
         },
         "required": [
+          "expectedVersion",
+          "expectedTaxonomyVersion",
           "imageId",
           "altText"
         ],
@@ -12269,6 +17057,23 @@
           },
           "priceRange": {
             "$ref": "#/components/schemas/ProductPriceRange"
+          },
+          "averageRating": {
+            "type": ["number", "null"],
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Average rating rounded to two decimal places. Null without reviews."
+          },
+          "reviewCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "unitsSold": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Total quantity across all variants in completed orders."
           }
         },
         "oneOf": [
@@ -12292,6 +17097,12 @@
               }
             }
           }
+        ]
+      },
+      "ProductSearchListingItem": {
+        "allOf": [
+          {"$ref": "#/components/schemas/ProductListingItem"},
+          {"required": ["averageRating", "reviewCount", "unitsSold"]}
         ]
       },
       "CatalogSearchProblem": {
@@ -13458,13 +18269,28 @@
             "format": "int64",
             "minimum": 1,
             "maximum": 9223372036854775807
+          },
+          "paymentMethodId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "description": "Optional customer note, up to 500 Unicode code points."
           }
         },
         "required": [
-          "addressId"
+          "addressId",
+          "paymentMethodId"
         ],
         "additionalProperties": false,
-        "description": "Exactly one positive JSON integer addressId; no owner/items/voucher/price/status overrides. Duplicate keys, exponents/fractions/strings, trailing JSON and unknown fields are rejected."
+        "description": "Supply positive JSON integers for the address and active payment method. Duplicate fields, unknown fields and trailing JSON are rejected."
       },
       "OrderStatus": {
         "type": "string",
@@ -13863,6 +18689,41 @@
                 "type": "null"
               }
             ]
+          },
+          "shippingFee": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "currency": {
+                "type": "string",
+                "const": "VND"
+              }
+            },
+            "required": [
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          },
+          "paymentMethodId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "description": "Optional customer note, up to 500 Unicode code points."
           }
         },
         "required": [
@@ -13880,7 +18741,10 @@
           "completedAt",
           "cancellationReason",
           "voucherDiscount",
-          "voucher"
+          "voucher",
+          "shippingFee",
+          "paymentMethodId",
+          "note"
         ],
         "additionalProperties": false
       },
@@ -14114,6 +18978,9 @@
               },
               {
                 "$ref": "#/components/schemas/CheckoutOrderReceiptV3"
+              },
+              {
+                "$ref": "#/components/schemas/CheckoutOrderReceiptV4"
               }
             ]
           },
@@ -14372,6 +19239,117 @@
         ],
         "additionalProperties": false
       },
+      "OwnedReviewItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "productId",
+          "purchasedProductName",
+          "orderId",
+          "purchasedOptions",
+          "rating",
+          "comment",
+          "images",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Original product ID, retained if the product is removed."
+          },
+          "purchasedProductName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Product name recorded at purchase."
+          },
+          "orderId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "purchasedOptions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewImageResponse"
+            },
+            "maxItems": 10
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OwnedReviewPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnedReviewItem"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "ReviewPage": {
         "type": "object",
         "properties": {
@@ -14568,7 +19546,7 @@
           "pricedAt"
         ],
         "additionalProperties": false,
-        "description": "One operation-local SQL pricing view. Effective = original - floor(original * active percentage / 100); inactive sale has null percentage and zero direct discount. Exact integral VND."
+        "description": "Effective pricing is evaluated for the given instant using the direct discount linked to the parent product. Each variant uses its own original price. salePercentage is null when the discount is inactive. Voucher discounts are applied separately."
       },
       "ProductPriceRangeEndpoint": {
         "type": "object",
@@ -14725,6 +19703,114 @@
         "additionalProperties": false,
         "description": "Every current purchase has complete immutable evidence, including no-sale and zero-price items. Original minus direct unit discount equals paid unit price; pricing instant equals order placedAt. Voucher discount stays at order level."
       },
+      "CheckoutOrderReceiptV4": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "placedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "const": "PENDING"
+          },
+          "recipientNameSnapshot": {
+            "type": "string"
+          },
+          "recipientPhoneSnapshot": {
+            "type": "string"
+          },
+          "deliveryAddressSnapshot": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckoutItemReceiptV3"
+            },
+            "minItems": 1
+          },
+          "merchandiseTotal": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "payableTotal": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "voucherDiscount": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "voucher": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoucherSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shippingFee": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "integer",
+                "const": 30000
+              },
+              "currency": {
+                "type": "string",
+                "const": "VND"
+              }
+            },
+            "required": [
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          },
+          "paymentMethodId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "description": "Optional customer note, up to 500 Unicode code points."
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "placedAt",
+          "status",
+          "recipientNameSnapshot",
+          "recipientPhoneSnapshot",
+          "deliveryAddressSnapshot",
+          "items",
+          "merchandiseTotal",
+          "payableTotal",
+          "voucherDiscount",
+          "voucher",
+          "shippingFee",
+          "paymentMethodId",
+          "note"
+        ],
+        "additionalProperties": false,
+        "description": "Current receipt. Payable total is merchandise total minus voucher discount plus shipping fee."
+      },
       "CheckoutOrderReceiptV3": {
         "type": "object",
         "properties": {
@@ -14797,6 +19883,750 @@
         ],
         "additionalProperties": false,
         "description": "Current new-purchase shape. Pricing, order, voucher and reservation share one captured instant; later replay never enriches or recalculates the stored receipt."
+      },
+      "AdminCatalogGallery": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCatalogImage"
+            }
+          },
+          "productVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "taxonomyVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          }
+        },
+        "required": [
+          "items",
+          "productVersion",
+          "taxonomyVersion"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogImage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string"
+          },
+          "altText": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "displayOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isPrimary": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "productId",
+          "url",
+          "altText",
+          "width",
+          "height",
+          "displayOrder",
+          "isPrimary"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogSpecifications": {
+        "type": "object",
+        "properties": {
+          "technicalSpecifications": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "productVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "taxonomyVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          }
+        },
+        "required": [
+          "technicalSpecifications",
+          "productVersion",
+          "taxonomyVersion"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogVariantMutation": {
+        "type": "object",
+        "properties": {
+          "variant": {
+            "$ref": "#/components/schemas/AdminCatalogVariant"
+          },
+          "productVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "taxonomyVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          }
+        },
+        "required": [
+          "variant",
+          "productVersion",
+          "taxonomyVersion"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogVariant": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "sellingPrice": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "technicalSpecifications": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "id",
+          "productId",
+          "productVersion",
+          "sku",
+          "enabled",
+          "options",
+          "sellingPrice",
+          "technicalSpecifications"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogProductPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCatalogProductRow"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "totalItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer"
+          },
+          "taxonomyVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "description": "Nonnegative BIGINT revision encoded as a decimal string."
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalItems",
+          "totalPages",
+          "taxonomyVersion"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogProductDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "UNPUBLISHED",
+              "ARCHIVED"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AdminCatalogCategoryReference"
+          },
+          "brand": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AdminCatalogBrand"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "variantCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enabledVariantCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "description": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastRestoredAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCatalogVariant"
+            }
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCatalogImage"
+            }
+          },
+          "taxonomyVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "publicationReadiness": {
+            "$ref": "#/components/schemas/AdminCatalogReadiness"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "version",
+          "category",
+          "brand",
+          "variantCount",
+          "enabledVariantCount",
+          "description",
+          "lastRestoredAt",
+          "variants",
+          "images",
+          "taxonomyVersion",
+          "publicationReadiness"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogCategoryReference": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogBrand": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogReadiness": {
+        "type": "object",
+        "properties": {
+          "eligible": {
+            "type": "boolean"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCatalogViolation"
+            }
+          }
+        },
+        "required": [
+          "eligible",
+          "violations"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogViolation": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "code",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogAttachment": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "$ref": "#/components/schemas/AdminCatalogImage"
+          },
+          "replay": {
+            "type": "boolean"
+          },
+          "productVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "taxonomyVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          }
+        },
+        "required": [
+          "image",
+          "replay",
+          "productVersion",
+          "taxonomyVersion"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogVariantList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCatalogVariant"
+            }
+          },
+          "productVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "taxonomyVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          }
+        },
+        "required": [
+          "items",
+          "productVersion",
+          "taxonomyVersion"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogCategoryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCatalogCategory"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "taxonomyVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalItems",
+          "totalPages",
+          "taxonomyVersion"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogCategory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parentCategoryId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "parentCategoryId",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogCategoryMutation": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/AdminCatalogCategory"
+          },
+          "taxonomyVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "affectedBindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCatalogBinding"
+            }
+          }
+        },
+        "required": [
+          "category",
+          "taxonomyVersion",
+          "affectedBindings"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogBinding": {
+        "type": "object",
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "family",
+          "state",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogPageBrand": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCatalogBrand"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalItems",
+          "totalPages"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogCategoryDetail": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/AdminCatalogCategory"
+          },
+          "taxonomyVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          }
+        },
+        "required": [
+          "category",
+          "taxonomyVersion"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCatalogProductRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "UNPUBLISHED",
+              "ARCHIVED"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AdminCatalogCategoryReference"
+          },
+          "brand": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AdminCatalogBrand"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "variantCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enabledVariantCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "version",
+          "category",
+          "brand",
+          "variantCount",
+          "enabledVariantCount"
+        ],
+        "additionalProperties": false
+      },
+      "ProductShareLink": {
+        "type": "object",
+        "required": [
+          "productId",
+          "shortUrl",
+          "originalUrl"
+        ],
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shortUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "originalUrl": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      },
+      "AdminCatalogLegacyAttachment": {
+        "type": "object",
+        "properties": {
+          "imageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "altText": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "displayOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "taxonomyVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "replay": {
+            "type": "boolean"
+          },
+          "isPrimary": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "imageId",
+          "productId",
+          "altText",
+          "width",
+          "height",
+          "displayOrder",
+          "productVersion",
+          "taxonomyVersion",
+          "replay",
+          "isPrimary"
+        ],
+        "additionalProperties": false
       }
     },
     "responses": {

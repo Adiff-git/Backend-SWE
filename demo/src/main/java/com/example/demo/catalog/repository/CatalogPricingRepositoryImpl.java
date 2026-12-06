@@ -24,10 +24,11 @@ public class CatalogPricingRepositoryImpl implements CatalogPricingRepository {
         WITH priced AS MATERIALIZED (
             SELECT v.id AS variant_id,p.id AS product_id,p.status,v.enabled,p.name,v.sku,v.option_combination::TEXT AS options,
                 CASE WHEN v.base_price >= 0 AND v.base_price NOT IN ('NaN'::NUMERIC,'Infinity'::NUMERIC,'-Infinity'::NUMERIC) AND v.base_price=TRUNC(v.base_price) THEN v.base_price END AS original,event.pricing_at,
-                catalog_effective_price_v1(v.base_price,p.sale_percentage,p.sale_enabled,p.sale_starts_at,p.sale_ends_at,event.pricing_at) AS effective,
-                catalog_active_sale_percentage_v1(p.sale_percentage,p.sale_enabled,p.sale_starts_at,p.sale_ends_at,event.pricing_at) AS percentage,
-                p.sale_starts_at,p.sale_ends_at%s
+                catalog_effective_price_v1(v.base_price,discount.percentage,discount.enabled,discount.starts_at,discount.ends_at,event.pricing_at) AS effective,
+                catalog_active_sale_percentage_v1(discount.percentage,discount.enabled,discount.starts_at,discount.ends_at,event.pricing_at) AS percentage,
+                discount.starts_at AS sale_starts_at,discount.ends_at AS sale_ends_at%s
             FROM product_variants v JOIN products p ON p.id=v.product_id
+            LEFT JOIN direct_discounts discount ON discount.id=p.direct_discount_id
             CROSS JOIN (SELECT ?::TIMESTAMPTZ AS pricing_at) event WHERE %s
         ) SELECT *,original-effective AS discount,
             CASE WHEN percentage IS NOT NULL THEN sale_starts_at END AS active_start,

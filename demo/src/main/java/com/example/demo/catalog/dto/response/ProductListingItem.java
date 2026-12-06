@@ -6,7 +6,7 @@ import lombok.Getter;
 
 /** Listing-only additive fields; shared summaries, detail and wishlist retain their contracts. */
 @Getter
-public final class ProductListingItem extends ProductSummary {
+public class ProductListingItem extends ProductSummary {
     @JsonInclude(JsonInclude.Include.ALWAYS)
     private final SellingPrice displayPrice;
     @JsonInclude(JsonInclude.Include.ALWAYS)

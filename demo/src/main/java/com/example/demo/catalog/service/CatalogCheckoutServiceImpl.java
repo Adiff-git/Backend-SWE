@@ -40,6 +40,7 @@ public class CatalogCheckoutServiceImpl implements CatalogCheckoutService {
         }
         List<UUID> parents = candidateParents.values().stream().distinct().sorted(Comparator.comparing(UUID::toString)).toList();
         for (List<UUID> batch : batches(parents)) products.lockStatusesForShare(batch);
+        if (!parents.isEmpty()) products.lockDirectDiscountsForShare(parents);
         Set<UUID> parentSet = Set.copyOf(parents);
         List<UUID> candidates = candidateParents.keySet().stream().sorted(Comparator.comparing(UUID::toString)).toList();
         for (List<UUID> batch : batches(candidates)) variants.lockCheckoutVariants(batch);

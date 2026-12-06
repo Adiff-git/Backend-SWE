@@ -17,16 +17,19 @@ public class ReviewConverter {
     }
     public ReviewResponse toResponse(ProductReview review, List<UUID> imageIds, Map<UUID,ImageAccessResponse> images,
             ReviewAuthorSummary author,Map<String,String> purchasedOptions) {
-        List<ReviewImageResponse> ordered = imageIds.stream().map(id -> {
-            ImageAccessResponse access = images.get(id);
-            return new ReviewImageResponse(id, access == null ? null : access.getFinalUrl());
-        }).toList();
         ReviewAuthorSummary safe = author == null ? ReviewAuthorSummary.formerCustomer() : author;
         if (safe.getProfileImage() != null) {
             ImageAccessResponse avatar = images.get(safe.getProfileImage().getId());
             safe = new ReviewAuthorSummary(safe.getDisplayName(), avatar == null ? safe.getProfileImage() : avatar);
         }
-        return new ReviewResponse(review.getId(), review.getRating(), review.getComment(), ordered,
+        return new ReviewResponse(review.getId(), review.getRating(), review.getComment(), toImages(imageIds, images),
                 safe, review.getCreatedAt(), review.getUpdatedAt(), true,purchasedOptions==null ? null : Map.copyOf(purchasedOptions));
+    }
+
+    public List<ReviewImageResponse> toImages(List<UUID> imageIds, Map<UUID, ImageAccessResponse> images) {
+        return imageIds.stream().map(id -> {
+            ImageAccessResponse access = images.get(id);
+            return new ReviewImageResponse(id, access == null ? null : access.getFinalUrl());
+        }).toList();
     }
 }

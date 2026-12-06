@@ -32,6 +32,14 @@ public class ReviewWriteServiceImpl implements com.example.demo.review.service.R
     private final Clock clock;
 
     @Override @Transactional
+    public void delete(Long actor, Long id) {
+        if (users.getUserEntityForUpdate(actor).getAccountStatus() != AccountStatus.ACTIVE) throw new IdentityUnavailableException();
+        ProductReview review = reviews.findOwnedForUpdate(id, actor)
+                .orElseThrow(com.example.demo.review.exception.ReviewNotFoundException::new);
+        reviews.delete(review);
+    }
+
+    @Override @Transactional
     public CommittedReview update(Long actor, Long id, com.example.demo.review.dto.request.PatchReviewRequest request, PreparedReviewImages prepared) {
         if (users.getUserEntityForUpdate(actor).getAccountStatus() != AccountStatus.ACTIVE) throw new IdentityUnavailableException();
         ProductReview identity = reviews.findByIdAndAuthorId(id, actor).orElseThrow(com.example.demo.review.exception.ReviewNotFoundException::new);

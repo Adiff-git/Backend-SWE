@@ -57,7 +57,59 @@ class CheckoutControllerIT extends CheckoutIntegrationSupport {
 
     MockHttpServletRequestBuilder checkout(String key, Long address) {
         return post("/api/me/cart/checkout").header("Authorization",token).header("Idempotency-Key",key)
-                .contentType("application/json").content(json.writeValueAsString(Map.of("addressId",address)));
+                .contentType("application/json").content(json.writeValueAsString(Map.of("addressId", address, "paymentMethodId", 1L)));
+    }
+
+    @Test void checkout_shouldExposeActiveCodAndPersistCheckoutFields() throws Exception {
+        long disabled = jdbc.queryForObject("""
+                INSERT INTO payment_methods(code, name, active) VALUES ('INACTIVE_TEST', 'Inactive', FALSE) RETURNING id
+                """, Long.class);
+        try {
+            mvc.perform(get("/api/me/payment-methods")).andExpect(status().isUnauthorized());
+            var methods = json.readTree(mvc.perform(get("/api/me/payment-methods").header("Authorization", token))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            assertThat(methods.size()).isEqualTo(1);
+            assertThat(methods.get(0).get("code").asText()).isEqualTo("COD");
+            long cod = methods.get(0).get("id").longValue();
+            String key = "Api_checkout_fields_123";
+            String note = "Gọi trước khi giao";
+            for (long invalid : List.of(disabled, Long.MAX_VALUE)) {
+                mvc.perform(checkout(key, fixture.address()).content(json.writeValueAsString(
+                        Map.of("addressId", fixture.address(), "paymentMethodId", invalid, "note", note))))
+                        .andExpect(status().isBadRequest());
+            }
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM orders", Long.class)).isZero();
+            String command = json.writeValueAsString(Map.of("addressId", fixture.address(), "paymentMethodId", cod, "note", note));
+            var receipt = json.readTree(mvc.perform(checkout(key, fixture.address()).content(command))
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+            var order = receipt.get("order");
+            long id = order.get("id").longValue();
+            assertThat(order.get("shippingFee").get("amount").longValue()).isEqualTo(30_000);
+            assertThat(order.get("payableTotal").get("amount").longValue())
+                    .isEqualTo(order.get("merchandiseTotal").get("amount").longValue() + 30_000);
+            assertThat(order.get("paymentMethodId").longValue()).isEqualTo(cod);
+            assertThat(order.get("note").asText()).isEqualTo(note);
+            assertThat(jdbc.queryForObject("SELECT customer_note FROM orders WHERE id = ?", String.class, id)).isEqualTo(note);
+            assertThat(jdbc.queryForObject("SELECT payment_method_id FROM orders WHERE id = ?", Long.class, id)).isEqualTo(cod);
+            var detail = json.readTree(mvc.perform(get("/api/me/orders/" + id).header("Authorization", token))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            for (String field : List.of("shippingFee", "paymentMethodId", "note", "payableTotal")) {
+                assertThat(detail.get(field)).isEqualTo(order.get(field));
+            }
+
+            var replay = json.readTree(mvc.perform(checkout(key, fixture.address()).content(command))
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+            assertThat(replay).isEqualTo(receipt);
+            for (Map<String, Object> change : List.of(
+                    Map.<String, Object>of("addressId", fixture.address(), "paymentMethodId", cod, "note", "Different"),
+                    Map.<String, Object>of("addressId", fixture.address(), "paymentMethodId", disabled, "note", note))) {
+                mvc.perform(checkout(key, fixture.address()).content(json.writeValueAsString(change)))
+                        .andExpect(status().isConflict());
+            }
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM orders", Long.class)).isEqualTo(1);
+        } finally {
+            jdbc.update("DELETE FROM payment_methods WHERE id = ?", disabled);
+        }
     }
 
     @Test void checkout_shouldReturnPrivateCreatedReceiptAndExistingHistory() throws Exception {

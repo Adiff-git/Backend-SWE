@@ -4,15 +4,16 @@ SELECT (s.body->>'id')::bigint id, (s.body->>'order_id')::bigint order_id,
  p.id product_id,v.id product_variant_id,p.name product_name_snapshot,v.sku variant_sku_snapshot,
  v.option_combination variant_options_snapshot,(s.body->>'quantity')::integer quantity,
  v.base_price original_unit_price_snapshot,
- catalog_effective_price_v1(v.base_price,p.sale_percentage,p.sale_enabled,p.sale_starts_at,p.sale_ends_at,
+ catalog_effective_price_v1(v.base_price,discount.percentage,discount.enabled,discount.starts_at,discount.ends_at,
    (h.body->>'placed_at')::timestamptz) unit_price_snapshot,
- CASE WHEN p.sale_enabled AND p.sale_percentage IS NOT NULL
-   AND (p.sale_starts_at IS NULL OR p.sale_starts_at<=(h.body->>'placed_at')::timestamptz)
-   AND (p.sale_ends_at IS NULL OR p.sale_ends_at>(h.body->>'placed_at')::timestamptz)
-   THEN p.sale_percentage ELSE NULL END direct_sale_percentage_snapshot,
- p.sale_starts_at,p.sale_ends_at,(h.body->>'placed_at')::timestamptz pricing_instant_snapshot
+ CASE WHEN discount.enabled AND discount.percentage IS NOT NULL
+   AND (discount.starts_at IS NULL OR discount.starts_at<=(h.body->>'placed_at')::timestamptz)
+   AND (discount.ends_at IS NULL OR discount.ends_at>(h.body->>'placed_at')::timestamptz)
+   THEN discount.percentage ELSE NULL END direct_sale_percentage_snapshot,
+ discount.starts_at AS sale_starts_at,discount.ends_at AS sale_ends_at,(h.body->>'placed_at')::timestamptz pricing_instant_snapshot
 FROM bootstrap_rows s JOIN bootstrap_rows h ON h.kind='orders' AND (h.body->>'id')::bigint=(s.body->>'order_id')::bigint
 JOIN product_variants v ON v.id=(s.body->>'product_variant_id')::uuid JOIN products p ON p.id=v.product_id
+LEFT JOIN direct_discounts discount ON discount.id=p.direct_discount_id
 WHERE s.kind='order_items';
 CREATE INDEX ON bootstrap_priced_items(order_id);
 CREATE TEMP TABLE bootstrap_order_totals ON COMMIT DROP AS
@@ -28,6 +29,7 @@ SELECT r.id,r.voucher_id,r.voucher_entitlement_id,r.voucher_customer_usage_id,r.
 FROM bootstrap_rows s CROSS JOIN LATERAL jsonb_populate_record(NULL::voucher_redemptions,s.body) r
 JOIN vouchers v ON v.id=r.voucher_id JOIN bootstrap_order_totals t ON t.order_id=r.order_id
 WHERE s.kind='voucher_redemptions';
+-- Imported orders represent pre-V39 commerce and keep the migration defaults for checkout-only fields.
 INSERT INTO orders(id,customer_id,order_number,placed_at,status,recipient_name_snapshot,recipient_phone_snapshot,
  delivery_address_snapshot,merchandise_total,payable_total,cancelled_at,completed_at,cancellation_reason,
  inventory_managed,voucher_discount,voucher_snapshot)

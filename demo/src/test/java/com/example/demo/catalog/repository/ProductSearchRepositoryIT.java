@@ -1,5 +1,6 @@
 package com.example.demo.catalog.repository;
 
+import com.example.demo.fixture.checkout.DirectDiscountFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
@@ -66,13 +67,30 @@ class ProductSearchRepositoryIT {
     void salePricing_shouldFilterSortAndCountUsingEffectiveVariantAmounts() {
         Owned sale = seed("Sale Laptop", null, "SALE-PRICE", 1000, 8, laptop);
         Owned regular = seed("Regular Laptop", null, "REGULAR-PRICE", 900, 8, laptop);
-        jdbc.update("UPDATE products SET sale_percentage=20,sale_enabled=TRUE WHERE id=?", sale.product());
+        DirectDiscountFixtures.set(jdbc, sale.product(), 20, true);
         ProductCandidatePage filtered = search(Map.of("maxPrice", List.of("850")));
         assertThat(ids(filtered)).containsExactly(sale.product());
         assertThat(filtered.getTotalElements()).isEqualTo(1);
         assertThat(filtered.getItems().getFirst().getDisplayAmount()).isEqualTo(BigInteger.valueOf(800));
         assertThat(ids(search(Map.of("sort", List.of("price-asc")))))
                 .containsExactly(sale.product(), regular.product());
+    }
+    @Test
+    void sharedDiscount_shouldRepriceBothProductsAndPreserveEachBasePrice() {
+        Owned first = seed("Shared first", null, "SHARED-FIRST", 1000, 8, laptop);
+        Owned second = seed("Shared second", null, "SHARED-SECOND", 2000, 8, laptop);
+        DirectDiscountFixtures.set(jdbc, first.product(), 25, true);
+        jdbc.update("UPDATE products SET direct_discount_id=? WHERE id=?", first.product(), second.product());
+
+        var sort = Map.of("sort", List.of("price-asc"));
+        assertThat(search(sort).getItems()).extracting(ProductCandidatePage.Candidate::getDisplayAmount)
+                .containsExactly(BigInteger.valueOf(750), BigInteger.valueOf(1500));
+        jdbc.update("UPDATE direct_discounts SET percentage=50 WHERE id=?", first.product());
+        assertThat(search(sort).getItems()).extracting(ProductCandidatePage.Candidate::getDisplayAmount)
+                .containsExactly(BigInteger.valueOf(500), BigInteger.valueOf(1000));
+        jdbc.update("UPDATE direct_discounts SET enabled=false WHERE id=?", first.product());
+        assertThat(search(sort).getItems()).extracting(ProductCandidatePage.Candidate::getDisplayAmount)
+                .containsExactly(BigInteger.valueOf(1000), BigInteger.valueOf(2000));
     }
     record Owned(UUID product,UUID variant){}
     Owned seed(String name,String brand,String sku,int price,int ram,UUID cat){

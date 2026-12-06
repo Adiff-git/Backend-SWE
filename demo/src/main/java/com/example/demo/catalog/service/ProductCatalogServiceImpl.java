@@ -2,7 +2,7 @@ package com.example.demo.catalog.service;
 
 import com.example.demo.catalog.converter.ProductCatalogConverter;
 import com.example.demo.catalog.dto.request.ProductSearchRequest;
-import com.example.demo.catalog.dto.response.ProductListingItem;
+import com.example.demo.catalog.dto.response.ProductSearchListingItem;
 import com.example.demo.catalog.search.ProductCandidatePage;
 import com.example.demo.catalog.search.ProductSearchCriteria;
 import com.example.demo.catalog.search.ProductSearchNormalizer;
@@ -150,7 +150,7 @@ public class ProductCatalogServiceImpl implements ProductCatalogService {
             List<UUID> representativeIds=current.stream().map(com.example.demo.catalog.repository.ProductSearchRepository.CurrentCandidate::variantId)
                     .distinct().sorted(java.util.Comparator.comparing(UUID::toString)).toList();
             var availability=representativeIds.isEmpty()?Map.<UUID,com.example.demo.inventory.dto.response.InventoryAvailability>of():inventory.getAvailability(representativeIds);
-            List<ProductListingItem> summaries=new ArrayList<>();
+            List<ProductSearchListingItem> summaries=new ArrayList<>();
             for(var candidate:candidatePage.getItems()){
                 var row=byId.get(candidate.getProductId());
                 // Never substitute a different representative or refill a page after revalidation.
@@ -162,10 +162,11 @@ public class ProductCatalogServiceImpl implements ProductCatalogService {
                 }
                 var summary=new ProductSummary(row.productId(),row.name(),new com.example.demo.catalog.dto.response.CategorySummary(row.categoryId(),row.categoryName()),url);
                 var currentPricing = row.pricing();
-                summaries.add(currentPricing == null
+                var item = currentPricing == null
                         ? converter.toListingItem(summary,row.amount(),row.variantId(),availability.get(row.variantId()))
                         : converter.toListingItem(summary,row.amount(),row.variantId(),availability.get(row.variantId()),
-                                pricingConverter.toPricing(currentPricing),pricingConverter.toRange(currentPricing)));
+                                pricingConverter.toPricing(currentPricing),pricingConverter.toRange(currentPricing));
+                summaries.add(new ProductSearchListingItem(item, row.averageRating(), row.reviewCount(), row.unitsSold()));
             }
             return new ProductPage(List.copyOf(summaries),request.getPage(),request.getSize(),candidatePage.getTotalElements(),totalPages);
         }

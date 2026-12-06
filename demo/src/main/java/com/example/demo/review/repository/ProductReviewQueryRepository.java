@@ -6,4 +6,6 @@ import java.util.UUID;
 public interface ProductReviewQueryRepository {
     long countMatching(UUID product, ReviewListRequest request);
     List<ProductReview> findMatching(UUID product, ReviewListRequest request);
+    long countOwned(Long author, ReviewListRequest request);
+    List<ProductReview> findOwned(Long author, ReviewListRequest request);
 }

@@ -23,4 +23,7 @@ public class OrderDetailResponse {
     String cancellationReason;
     SellingPrice voucherDiscount;
     com.example.demo.voucher.dto.response.VoucherSnapshot voucher;
+    SellingPrice shippingFee;
+    Long paymentMethodId;
+    String note;
 }

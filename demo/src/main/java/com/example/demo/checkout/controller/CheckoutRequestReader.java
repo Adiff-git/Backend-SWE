@@ -6,6 +6,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Validator;
 import java.io.IOException;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -34,19 +36,43 @@ public class CheckoutRequestReader {
         catch (IOException invalid) { throw new InvalidCheckoutRequestException(); }
         if (body.length == 0) throw new InvalidCheckoutRequestException();
         requireJson(request.getContentType());
-        Long address;
+        CheckoutRequest result;
         try (JsonParser parser = json.createParser(body)) {
-            if (parser.nextToken() != JsonToken.START_OBJECT || parser.nextToken() != JsonToken.PROPERTY_NAME
-                    || !"addressId".equals(parser.currentName()) || parser.nextToken() != JsonToken.VALUE_NUMBER_INT)
+            if (parser.nextToken() != JsonToken.START_OBJECT) throw new InvalidCheckoutRequestException();
+            Long addressId = null;
+            Long paymentMethodId = null;
+            String note = null;
+            Set<String> fields = new HashSet<>();
+            while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
+                String name = parser.currentName();
+                if (!fields.add(name)) throw new InvalidCheckoutRequestException();
+                JsonToken value = parser.nextToken();
+                switch (name) {
+                    case "addressId" -> addressId = positiveId(parser, value);
+                    case "paymentMethodId" -> paymentMethodId = positiveId(parser, value);
+                    case "note" -> {
+                        if (value == JsonToken.VALUE_STRING) note = parser.getString();
+                        else if (value != JsonToken.VALUE_NULL) throw new InvalidCheckoutRequestException();
+                    }
+                    default -> throw new InvalidCheckoutRequestException();
+                }
+            }
+            if (parser.currentToken() != JsonToken.END_OBJECT || parser.nextToken() != null)
                 throw new InvalidCheckoutRequestException();
-            String value = parser.getString();
-            if (!value.matches("[1-9][0-9]*")) throw new InvalidCheckoutRequestException();
-            address = Long.valueOf(value);
-            if (parser.nextToken() != JsonToken.END_OBJECT || parser.nextToken() != null) throw new InvalidCheckoutRequestException();
-        } catch (RuntimeException invalid) { throw new InvalidCheckoutRequestException(); }
-        CheckoutRequest result = new CheckoutRequest(address);
-        if (!validator.validate(result).isEmpty()) throw new InvalidCheckoutRequestException();
+            result = new CheckoutRequest(addressId, paymentMethodId, note);
+        } catch (InvalidCheckoutRequestException invalid) {
+            throw invalid;
+        } catch (RuntimeException invalid) {
+            throw new InvalidCheckoutRequestException();
+        }
+        if (!validator.validate(result).isEmpty() || !result.hasValidNote()) throw new InvalidCheckoutRequestException();
         return result;
+    }
+
+    private Long positiveId(JsonParser parser, JsonToken token) {
+        if (token != JsonToken.VALUE_NUMBER_INT || !parser.getString().matches("[1-9][0-9]*"))
+            throw new InvalidCheckoutRequestException();
+        return Long.valueOf(parser.getString());
     }
 
     private void requireJson(String value) throws HttpMediaTypeNotSupportedException {

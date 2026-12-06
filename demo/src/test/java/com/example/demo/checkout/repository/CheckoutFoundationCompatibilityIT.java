@@ -81,6 +81,16 @@ class CheckoutFoundationCompatibilityIT {
             }
             assertThatThrownBy(() -> jdbc.update("UPDATE order_items SET original_unit_price_snapshot=120 WHERE id=?", known.itemId()))
                     .hasStackTraceContaining("immutable");
+
+            var originalReceipts = jdbc.queryForList("SELECT receipt_body::TEXT FROM checkout_receipts ORDER BY id", String.class);
+            Flyway.configure().dataSource(source).target("39").load().migrate();
+            assertThat(jdbc.queryForList("SELECT receipt_body::TEXT FROM checkout_receipts ORDER BY id", String.class))
+                    .isEqualTo(originalReceipts);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM orders WHERE shipping_fee = 0 AND payment_method_id IS NULL
+                        AND customer_note IS NULL AND payable_total = 100
+                    """, Integer.class)).isEqualTo(7);
+            assertThat(jdbc.queryForList("SELECT code FROM payment_methods WHERE active", String.class)).containsExactly("COD");
         }
     }
 

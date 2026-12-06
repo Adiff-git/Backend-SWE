@@ -1,5 +1,6 @@
 package com.example.demo.recommendation;
 
+import com.example.demo.fixture.checkout.DirectDiscountFixtures;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -82,7 +83,7 @@ class RecommendationIT {
   @Test
   void similarCardsShouldExposeTheSamePreparedEffectiveSalePriceAsCatalogCards() throws Exception {
     jdbc.update("UPDATE product_variants SET base_price=1000000 WHERE product_id=?",second);
-    jdbc.update("UPDATE products SET sale_percentage=20,sale_enabled=TRUE WHERE id=?",second);
+    DirectDiscountFixtures.set(jdbc, second, 20, true);
     doReturn(List.of(second)).when(ai).rank(any());
     mvc.perform(get("/api/products/"+first+"/similar"))
         .andExpect(status().isOk())

@@ -28,6 +28,13 @@ public interface ProductRepository extends JpaRepository<Product, UUID>, Product
 	@Query(value = "SELECT id, status FROM products WHERE id IN (:ids) ORDER BY id ASC FOR SHARE", nativeQuery = true)
 	List<Object[]> lockStatusesForShare(@Param("ids") Collection<UUID> ids);
 
+    @Query(value = """
+            SELECT id FROM direct_discounts
+            WHERE id IN (SELECT p.direct_discount_id FROM products p WHERE p.id IN (:ids))
+            ORDER BY id FOR SHARE
+            """, nativeQuery = true)
+    List<UUID> lockDirectDiscountsForShare(@Param("ids") Collection<UUID> ids);
+
     @Query("SELECT p.id AS id,p.name AS name,p.description AS description,c.id AS categoryId,c.name AS categoryName,"
             + "b.id AS brandId,b.code AS brandCode,b.name AS brandName FROM Product p JOIN p.category c LEFT JOIN p.brand b "
             + "WHERE p.id IN :ids AND p.status=com.example.demo.catalog.entity.ProductStatus.PUBLISHED")

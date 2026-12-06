@@ -49,7 +49,7 @@ class InventoryFlowIT extends CheckoutIntegrationSupport {
     private JsonNode purchase(String key) throws Exception {
         return json.readTree(mvc.perform(post("/api/me/cart/checkout").header("Authorization", token)
                 .header("Idempotency-Key", key).contentType("application/json")
-                .content(json.writeValueAsString(Map.of("addressId", fixture.address()))))
+                .content(json.writeValueAsString(Map.of("addressId", fixture.address(), "paymentMethodId", 1L))))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
     }
 

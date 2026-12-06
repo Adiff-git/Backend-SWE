@@ -10,9 +10,14 @@ import com.example.demo.catalog.entity.ProductStatus;
 import com.example.demo.catalog.entity.ProductVariant;
 import com.example.demo.catalog.storage.ProductImageStorage;
 import com.example.demo.catalog.storage.ProductImageStorage.PreparedReadSigner;
+import com.example.demo.fixture.order.OrderFixtures;
+import com.example.demo.order.entity.OrderStatus;
+import com.example.demo.review.entity.ProductReview;
+import com.example.demo.testdata.order.OrderTestData;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +53,8 @@ class CatalogContractIT {
 			"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 	private static final Set<String> PAGE_FIELDS = Set.of("items", "page", "size", "totalItems", "totalPages");
 	private static final Set<String> SUMMARY_FIELDS = Set.of("id", "name", "category", "primaryImageUrl",
-            "displayPrice", "representativeVariantId", "availability", "pricing", "priceRange");
+			"displayPrice", "representativeVariantId", "availability", "pricing", "priceRange",
+			"averageRating", "reviewCount", "unitsSold");
 	private static final Set<String> DETAIL_FIELDS = Set.of(
 			"id", "name", "category", "primaryImageUrl", "description", "brand", "variants", "images", "optionDimensions", "priceRange");
 	private static final Set<String> CATEGORY_FIELDS = Set.of("id", "name");
@@ -74,6 +80,33 @@ class CatalogContractIT {
 	@AfterEach
 	void clearAfter() {
 		clearCommittedData();
+	}
+
+	@Test
+	void listCategories_exposesStorefrontHierarchyToAnonymousUsers() throws Exception {
+		JsonNode empty = performJson("/api/categories", 200, MediaType.APPLICATION_JSON);
+		assertThat(empty.isArray()).isTrue();
+		assertThat(empty.size()).isZero();
+
+		UUID parent = UUID.randomUUID();
+		UUID child = UUID.randomUUID();
+		jdbc.update("INSERT INTO categories (id, name) VALUES (?, ?)", parent, "Electronics");
+		jdbc.update("INSERT INTO categories (id, name, parent_category_id) VALUES (?, ?, ?)",
+				child, "Computers", parent);
+
+		JsonNode response = performJson("/api/categories", 200, MediaType.APPLICATION_JSON);
+		assertThat(response.isArray()).isTrue();
+		assertThat(response.size()).isEqualTo(2);
+		for (JsonNode category : response) {
+			assertExactFields(category, Set.of("id", "name", "parentCategoryId"));
+		}
+		assertThat(response.get(0).get("id").asText()).isEqualTo(child.toString());
+		assertThat(response.get(0).get("name").asText()).isEqualTo("Computers");
+		assertThat(response.get(0).get("parentCategoryId").asText()).isEqualTo(parent.toString());
+		assertThat(response.get(1).get("id").asText()).isEqualTo(parent.toString());
+		assertThat(response.get(1).get("name").asText()).isEqualTo("Electronics");
+		assertThat(response.get(1).get("parentCategoryId").isNull()).isTrue();
+		mvc.perform(get("/api/admin/catalog/categories")).andExpect(status().isUnauthorized());
 	}
 
 	@Test
@@ -121,6 +154,40 @@ class CatalogContractIT {
 		assertSignedUrl(withImage.get("primaryImageUrl"));
 		JsonNode secondImage = findById(response.get("items"), secondPublished);
         assertSignedUrl(secondImage.get("primaryImageUrl"));
+	}
+
+	@Test
+	void listProducts_returnsRatingAndCompletedSalesAcrossVariants() throws Exception {
+		UUID productId = transactions.execute(status -> {
+			var fixture = CatalogFixtures.persistReadyProduct(entityManager);
+			var second = CatalogFixtures.variant(fixture.product(), Map.of("choice", "second"), BigDecimal.valueOf(2000));
+			entityManager.persist(second);
+			long owner = OrderFixtures.customer(entityManager).getId();
+			var completed = OrderTestData.order(owner, OrderStatus.COMPLETED)
+					.merchandiseTotal(BigDecimal.valueOf(250)).payableTotal(BigDecimal.valueOf(250)).build();
+			var pending = OrderTestData.order(owner, OrderStatus.PENDING).build();
+			entityManager.persist(completed);
+			entityManager.persist(pending);
+			var firstItem = OrderFixtures.referencedItem(entityManager, completed, fixture.product().getId(), fixture.variant().getId());
+			var secondItem = OrderTestData.item(completed).productId(fixture.product().getId()).productVariantId(second.getId())
+					.quantity(3).lineTotal(BigDecimal.valueOf(150)).build();
+			entityManager.persist(secondItem);
+			OrderFixtures.referencedItem(entityManager, pending, fixture.product().getId(), second.getId());
+			entityManager.persist(new ProductReview(firstItem.getId(), owner, fixture.product().getId(), 5, null, Instant.now()));
+			entityManager.persist(new ProductReview(secondItem.getId(), owner, fixture.product().getId(), 4, null, Instant.now()));
+			return fixture.product().getId();
+		});
+		UUID noActivity = persistBasicProduct(ProductStatus.PUBLISHED);
+		JsonNode items = performJson("/api/products?page=0&size=20", 200, MediaType.APPLICATION_JSON).get("items");
+
+		JsonNode withActivity = findById(items, productId);
+		assertThat(withActivity.get("averageRating").decimalValue()).isEqualByComparingTo("4.50");
+		assertThat(withActivity.get("reviewCount").longValue()).isEqualTo(2);
+		assertThat(withActivity.get("unitsSold").longValue()).isEqualTo(5);
+		JsonNode withoutActivity = findById(items, noActivity);
+		assertThat(withoutActivity.get("averageRating").isNull()).isTrue();
+		assertThat(withoutActivity.get("reviewCount").longValue()).isZero();
+		assertThat(withoutActivity.get("unitsSold").longValue()).isZero();
 	}
 
 	@Test

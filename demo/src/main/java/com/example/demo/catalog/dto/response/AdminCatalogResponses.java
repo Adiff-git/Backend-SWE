@@ -1,6 +1,7 @@
 package com.example.demo.catalog.dto.response;
 
 import com.example.demo.catalog.validator.ProductPublicationValidator.Violation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -25,11 +26,13 @@ public final class AdminCatalogResponses {
         // The wire contract is isPrimary rather than Lombok's inferred primary property.
         @com.fasterxml.jackson.annotation.JsonProperty("isPrimary") public boolean isPrimary() { return isPrimary; }
     }
+    @Schema(name = "AdminCatalogProductRow")
     @Getter @RequiredArgsConstructor public static class ProductRow {
         private final UUID id; private final String name; private final String status; private final String version;
         private final CategoryReference category; private final Brand brand;
         private final long variantCount; private final long enabledVariantCount;
     }
+    @Schema(name = "AdminCatalogProductDetail")
     @Getter public static final class ProductDetail extends ProductRow {
         private final String description; private final Instant lastRestoredAt;
         private final List<Variant> variants; private final List<Image> images;
@@ -42,6 +45,7 @@ public final class AdminCatalogResponses {
             this.taxonomyVersion = taxonomyVersion; this.publicationReadiness = publicationReadiness;
         }
     }
+    @Schema(name = "AdminCatalogProductPage")
     @Value public static class ProductPage {
         List<ProductRow> items; int page; int size; long totalItems; int totalPages; String taxonomyVersion;
     }

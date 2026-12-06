@@ -4,6 +4,8 @@ import com.example.demo.catalog.dto.response.SellingPrice;
 import com.example.demo.checkout.calculator.CheckoutCalculator;
 import com.example.demo.checkout.dto.response.CheckoutItemReceipt;
 import com.example.demo.checkout.dto.response.CheckoutOrderReceipt;
+import com.example.demo.checkout.dto.response.CheckoutOrderReceiptV2;
+import com.example.demo.checkout.dto.response.CheckoutOrderReceiptV4;
 import com.example.demo.checkout.dto.response.CheckoutReceiptResponse;
 import com.example.demo.checkout.dto.response.SkippedCheckoutItem;
 import com.example.demo.order.dto.response.CreatedOrderSeed;
@@ -38,8 +40,13 @@ public class CheckoutConverter {
         CheckoutOrderReceipt header = new CheckoutOrderReceipt(seed.getId(),seed.getOrderNumber(),seed.getCommand().getPlacedAt(),
                 OrderStatus.PENDING,seed.getCommand().getRecipientName(),seed.getCommand().getRecipientPhone(),seed.getCommand().getDeliveryAddress(),items,
                 new SellingPrice(seed.getCommand().getMerchandiseTotal(),"VND"),new SellingPrice(seed.getCommand().getPayableTotal(),"VND"));
-        return new CheckoutReceiptResponse(new com.example.demo.checkout.dto.response.CheckoutOrderReceiptV2(header,
-                new SellingPrice(seed.getCommand().getVoucherDiscount(),"VND"),seed.getCommand().getVoucherSnapshot()),skipped);
+        var command = seed.getCommand();
+        var discount = new SellingPrice(command.getVoucherDiscount(), "VND");
+        CheckoutOrderReceipt receipt = command.getPaymentMethodId() == null
+                ? new CheckoutOrderReceiptV2(header, discount, command.getVoucherSnapshot())
+                : new CheckoutOrderReceiptV4(header, discount, command.getVoucherSnapshot(),
+                        new SellingPrice(command.getShippingFee(), "VND"), command.getPaymentMethodId(), command.getNote());
+        return new CheckoutReceiptResponse(receipt, skipped);
     }
 
     public String encode(CheckoutReceiptResponse receipt) {
@@ -61,14 +68,19 @@ public class CheckoutConverter {
 
     public CheckoutReceiptResponse decode(String body) {
         JsonNode root = json.readTree(body);
-        return decode(body, root.get("order").get("items").get(0).has("pricingInstantSnapshot") ? 3 : root.get("order").has("voucherDiscount") ? 2 : 1);
+        JsonNode order = root.get("order");
+        if (order.has("shippingFee")) return decode(body, 4);
+        return decode(body, order.get("items").get(0).has("pricingInstantSnapshot") ? 3 : order.has("voucherDiscount") ? 2 : 1);
     }
     public CheckoutReceiptResponse decode(String body, int version) {
-        if (version!=1 && version!=2 && version!=3) throw new IllegalStateException("Unsupported stored checkout receipt");
+        if (version < 1 || version > 4) throw new IllegalStateException("Unsupported stored checkout receipt");
         JsonNode root = json.readTree(body);
         JsonNode order = root.get("order");
         if ((version==1 && (order.has("voucherDiscount") || order.has("voucher")))
             || (version>=2 && (!order.has("voucherDiscount") || !order.has("voucher")))) throw new IllegalStateException("Receipt version/shape mismatch");
+        for (String field : List.of("shippingFee", "paymentMethodId", "note")) {
+            if (order.has(field) != (version == 4)) throw new IllegalStateException("Receipt version/shape mismatch");
+        }
         if (!"PENDING".equals(order.get("status").asText())) throw new IllegalStateException("Invalid immutable receipt state");
         List<CheckoutItemReceipt> items = new ArrayList<>();
         for (JsonNode item : order.get("items")) {
@@ -77,7 +89,7 @@ public class CheckoutConverter {
             CheckoutItemReceipt decoded = new CheckoutItemReceipt(item.get("id").longValue(),item.get("productNameSnapshot").asText(),
                     item.get("variantSkuSnapshot").asText(),options,item.get("quantity").intValue(),
                     money(item.get("unitPriceSnapshot")),money(item.get("lineTotal")));
-            if (version==3) {
+            if (version>=3) {
                 for (String required : List.of("originalUnitPriceSnapshot","directUnitDiscountSnapshot","directSaleSnapshot","pricingInstantSnapshot"))
                     if (!item.has(required)) throw new IllegalStateException("Incomplete v3 receipt evidence");
                 JsonNode sale = item.get("directSaleSnapshot");
@@ -100,7 +112,11 @@ public class CheckoutConverter {
                 money(order.get("merchandiseTotal")),money(order.get("payableTotal")));
         if (version>=2) {
             var snapshot=order.get("voucher").isNull() ? null : json.treeToValue(order.get("voucher"),com.example.demo.voucher.dto.response.VoucherSnapshot.class);
-            header=new com.example.demo.checkout.dto.response.CheckoutOrderReceiptV2(header,money(order.get("voucherDiscount")),snapshot);
+            var discount = money(order.get("voucherDiscount"));
+            header = version == 4
+                    ? new CheckoutOrderReceiptV4(header, discount, snapshot, money(order.get("shippingFee")),
+                            order.get("paymentMethodId").longValue(), order.get("note").isNull() ? null : order.get("note").asText())
+                    : new CheckoutOrderReceiptV2(header, discount, snapshot);
         }
         return new CheckoutReceiptResponse(header,skipped);
     }

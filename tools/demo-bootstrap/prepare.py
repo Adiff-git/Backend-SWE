@@ -347,8 +347,8 @@ def review_package(root: Path) -> dict:
 
 def migration_contract(directory: Path) -> dict:
     files=sorted(directory.glob('V*__*.sql'),key=lambda p:int(p.name.split('__')[0][1:]))
-    require([int(p.name.split('__')[0][1:]) for p in files] == list(range(1, 38)),
-            'MIGRATION_INCOMPATIBLE', 'Expected exactly the V1–V37 migration set')
+    require([int(p.name.split('__')[0][1:]) for p in files] == list(range(1, 41)),
+            'MIGRATION_INCOMPATIBLE', 'Expected exactly the V1–V40 migration set')
     history=[]
     for path in files:
         checksum=0
@@ -360,8 +360,13 @@ def migration_contract(directory: Path) -> dict:
                         'script':path.name,'checksum':checksum,'success':True})
     permissions=['MANAGE_USER_PROFILE','MANAGE_ADDRESS','MANAGE_WISHLIST','MANAGE_CART','MANAGE_ORDER','MANAGE_CHECKOUT']
     return {'migration_history':history,'migration_fingerprint':{'files':{p.name:digest_file(p) for p in files},'history':history},
-            'baseline_records':{'catalog_taxonomy_state':[{'id':1,'version':0}],'roles':[{'name':'USER'}],'permissions':[{'name':p} for p in permissions],
-                                'role_permissions':[{'role':'USER','permission':p} for p in permissions]}}
+            'baseline_records':{
+                'catalog_taxonomy_state':[{'id':1,'version':0}],
+                'payment_methods':[{'id':1,'code':'COD','name':'Thanh toán khi nhận hàng','active':True}],
+                'roles':[{'name':'USER'}],
+                'permissions':[{'name':p} for p in permissions],
+                'role_permissions':[{'role':'USER','permission':p} for p in permissions],
+            }}
 
 
 def database_validate(root: Path, migrations: Path, decisions: Path) -> dict:

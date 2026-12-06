@@ -156,7 +156,7 @@ class CartServiceIT {
             });
             try {
                 assertThat(finalRead.await(10, TimeUnit.SECONDS)).isTrue();
-                checkout.checkout(other.owner(), "Cart_recheck_key_123", new com.example.demo.checkout.dto.request.CheckoutRequest(other.address()));
+                checkout.checkout(other.owner(), "Cart_recheck_key_123", new com.example.demo.checkout.dto.request.CheckoutRequest(other.address(), 1L, null));
             } finally { continueRead.countDown(); }
             assertThatThrownBy(() -> changed.get(15, TimeUnit.SECONDS)).hasCauseInstanceOf(com.example.demo.cart.exception.CartStockConflictException.class);
         } finally { continueRead.countDown(); }

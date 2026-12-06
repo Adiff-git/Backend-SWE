@@ -28,7 +28,7 @@ class ProductShareMigrationIT {
             var products = jdbc.queryForList("SELECT row_to_json(p)::text FROM products p", String.class);
             var history = jdbc.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE success ORDER BY installed_rank");
 
-            var flyway = Flyway.configure().dataSource(dataSource).load();
+            var flyway = Flyway.configure().dataSource(dataSource).target("37").load();
             assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
             flyway.validate();
             assertThat(flyway.migrate().migrationsExecuted).isZero();

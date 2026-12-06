@@ -27,6 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class CheckoutServiceImplTest {
     private final com.example.demo.voucher.service.VoucherService vouchers=mock(com.example.demo.voucher.service.VoucherService.class);
+    private final com.example.demo.checkout.payment.PaymentMethodCatalog paymentMethods =
+            mock(com.example.demo.checkout.payment.PaymentMethodCatalog.class);
     private final CheckoutReceiptRepository receipts = mock(CheckoutReceiptRepository.class);
     private final UserService users = mock(UserService.class);
     private final AddressService addresses = mock(AddressService.class);
@@ -39,8 +41,8 @@ class CheckoutServiceImplTest {
         when(receipts.findByCustomerIdAndOperationAndIdempotencyKey(1L,"CHECKOUT","Processing_key_123")).thenReturn(Optional.empty());
         when(receipts.tryFence(anyLong())).thenReturn(false);
         CheckoutServiceImpl service = new CheckoutServiceImpl(receipts,users,addresses,carts,catalog,orders,inventory,
-                new CheckoutValidator(),new CheckoutCalculator(),new CheckoutConverter(),Clock.systemUTC(),vouchers);
-        assertThatThrownBy(() -> service.checkout(1L,"Processing_key_123",new CheckoutRequest(1L)))
+                new CheckoutValidator(),new CheckoutCalculator(),new CheckoutConverter(),Clock.systemUTC(),vouchers,paymentMethods);
+        assertThatThrownBy(() -> service.checkout(1L,"Processing_key_123",new CheckoutRequest(1L, 1L, null)))
                 .isInstanceOf(CheckoutInProgressException.class);
         org.mockito.Mockito.verify(receipts,org.mockito.Mockito.times(2))
                 .findByCustomerIdAndOperationAndIdempotencyKey(1L,"CHECKOUT","Processing_key_123");
@@ -58,6 +60,7 @@ class CheckoutServiceImplTest {
         activeOwner.setAccountStatus(AccountStatus.ACTIVE);
         when(users.getUserEntityForUpdate(1L)).thenReturn(activeOwner);
         when(carts.getCheckoutCartSeed(1L)).thenReturn(seed);
+        when(paymentMethods.lockActive(1L)).thenReturn(true);
         when(addresses.getCheckoutAddressSnapshot(1L,1L)).thenReturn(new com.example.demo.user.dto.response.CheckoutAddressSnapshot("Recipient","0123456789","Address"));
         var at = java.time.Instant.parse("2026-11-18T03:00:00.123456Z");
         var pricing = new com.example.demo.catalog.dto.response.VariantPricing(
@@ -74,10 +77,10 @@ class CheckoutServiceImplTest {
                     java.util.List.of(new com.example.demo.order.dto.response.CreatedOrderSeed.Item(11L,command.getItems().getFirst())));
         });
         CheckoutServiceImpl service=new CheckoutServiceImpl(receipts,users,addresses,carts,catalog,orders,inventory,
-                new CheckoutValidator(),new CheckoutCalculator(),new CheckoutConverter(),clock,vouchers);
-        com.example.demo.checkout.dto.response.CheckoutReceiptResponse receipt=service.checkout(1L,"Clock_sample_12345",new CheckoutRequest(1L));
+                new CheckoutValidator(),new CheckoutCalculator(),new CheckoutConverter(),clock,vouchers,paymentMethods);
+        com.example.demo.checkout.dto.response.CheckoutReceiptResponse receipt=service.checkout(1L,"Clock_sample_12345",new CheckoutRequest(1L, 1L, null));
         assertThat(receipt.getOrder().getPlacedAt()).isEqualTo(java.time.Instant.parse("2026-11-18T03:00:00.123456Z"));
-        assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(java.math.BigInteger.valueOf(1000));
+        assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(java.math.BigInteger.valueOf(31_000));
         org.mockito.Mockito.verifyNoInteractions(clock);
         org.mockito.ArgumentCaptor<com.example.demo.inventory.dto.request.ReservationCommand> allocation=org.mockito.ArgumentCaptor.forClass(com.example.demo.inventory.dto.request.ReservationCommand.class);
         org.mockito.Mockito.verify(inventory).reserveReservations(allocation.capture());
@@ -102,14 +105,14 @@ class CheckoutServiceImplTest {
 
     private CheckoutServiceImpl replayService(Clock clock) {
         return new CheckoutServiceImpl(receipts,users,addresses,carts,catalog,orders,inventory,
-                new CheckoutValidator(),new CheckoutCalculator(),new CheckoutConverter(),clock,vouchers);
+                new CheckoutValidator(),new CheckoutCalculator(),new CheckoutConverter(),clock,vouchers,paymentMethods);
     }
 
     @Test void checkout_shouldReplayCommittedReceiptWithoutFenceClockOrMutableDomainCalls() {
         when(receipts.findByCustomerIdAndOperationAndIdempotencyKey(1L,"CHECKOUT","Completed_key_1234"))
                 .thenReturn(Optional.of(storedReceipt(1L)));
         Clock clock=mock(Clock.class);
-        assertThat(replayService(clock).checkout(1L,"Completed_key_1234",new CheckoutRequest(1L)).getOrder().getId()).isEqualTo(5L);
+        assertThat(replayService(clock).checkout(1L,"Completed_key_1234",new CheckoutRequest(1L, 1L, null)).getOrder().getId()).isEqualTo(5L);
         org.mockito.Mockito.verify(receipts,org.mockito.Mockito.never()).tryFence(anyLong());
         verifyNoInteractions(vouchers,clock,users,addresses,carts,catalog,orders);
     }
@@ -121,7 +124,7 @@ class CheckoutServiceImplTest {
                 .thenReturn(Optional.empty(),Optional.of(storedReceipt(1L)));
         when(receipts.tryFence(anyLong())).thenReturn(acquired);
         Clock clock=mock(Clock.class);
-        assertThat(replayService(clock).checkout(1L,"Race_replay_12345",new CheckoutRequest(1L)).getOrder().getId()).isEqualTo(5L);
+        assertThat(replayService(clock).checkout(1L,"Race_replay_12345",new CheckoutRequest(1L, 1L, null)).getOrder().getId()).isEqualTo(5L);
         org.mockito.Mockito.verify(receipts,org.mockito.Mockito.times(2))
                 .findByCustomerIdAndOperationAndIdempotencyKey(1L,"CHECKOUT","Race_replay_12345");
         verifyNoInteractions(vouchers,clock,users,addresses,carts,catalog,orders);
@@ -137,7 +140,7 @@ class CheckoutServiceImplTest {
                     .thenReturn(Optional.empty(),Optional.of(storedReceipt(2L)));
             when(receipts.tryFence(anyLong())).thenReturn(branch==1);
         }
-        assertThatThrownBy(() -> replayService(Clock.systemUTC()).checkout(1L,"Mismatch_key_1234",new CheckoutRequest(1L)))
+        assertThatThrownBy(() -> replayService(Clock.systemUTC()).checkout(1L,"Mismatch_key_1234",new CheckoutRequest(1L, 1L, null)))
                 .isInstanceOf(com.example.demo.checkout.exception.CheckoutKeyConflictException.class);
         verifyNoInteractions(vouchers,users,addresses,carts,catalog,orders,inventory);
     }
@@ -146,7 +149,7 @@ class CheckoutServiceImplTest {
         com.example.demo.checkout.entity.CheckoutReceipt receipt=storedReceipt(1L);
         org.springframework.test.util.ReflectionTestUtils.setField(receipt,"receiptVersion",99);
         when(receipts.findByCustomerIdAndOperationAndIdempotencyKey(1L,"CHECKOUT","Unsupported_12345")).thenReturn(Optional.of(receipt));
-        assertThatThrownBy(() -> replayService(Clock.systemUTC()).checkout(1L,"Unsupported_12345",new CheckoutRequest(1L)))
+        assertThatThrownBy(() -> replayService(Clock.systemUTC()).checkout(1L,"Unsupported_12345",new CheckoutRequest(1L, 1L, null)))
                 .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(vouchers,users,addresses,carts,catalog,orders,inventory);
         org.mockito.Mockito.verify(receipts,org.mockito.Mockito.never()).tryFence(anyLong());
@@ -165,7 +168,7 @@ class CheckoutServiceImplTest {
         com.example.demo.checkout.entity.CheckoutReceipt receipt=storedReceipt(1L);
         org.springframework.test.util.ReflectionTestUtils.setField(receipt,"receiptBody","{}");
         when(receipts.findByCustomerIdAndOperationAndIdempotencyKey(1L,"CHECKOUT","Corrupt_body_12345")).thenReturn(Optional.of(receipt));
-        assertThatThrownBy(() -> replayService(Clock.systemUTC()).checkout(1L,"Corrupt_body_12345",new CheckoutRequest(1L)))
+        assertThatThrownBy(() -> replayService(Clock.systemUTC()).checkout(1L,"Corrupt_body_12345",new CheckoutRequest(1L, 1L, null)))
                 .isInstanceOf(RuntimeException.class);
         verifyNoInteractions(vouchers,users,addresses,carts,catalog,orders,inventory);
         org.mockito.Mockito.verify(receipts,org.mockito.Mockito.never()).tryFence(anyLong());

@@ -24,9 +24,10 @@ public class ProductReviewQueryRepositoryImpl implements ProductReviewQueryRepos
     private static final String COMMENT_PRESENT = "BTRIM(COALESCE(r.comment,''),"+WHITE_SPACE+")<>''";
     private record Scope(String sql, Map<String,Object> parameters) {}
 
-    private Scope scope(UUID product, ReviewListRequest request) {
-        StringBuilder sql=new StringBuilder(" WHERE r.product_id=:product");
-        Map<String,Object> parameters=new LinkedHashMap<>(); parameters.put("product",product);
+    private Scope scope(String predicate, Object id, ReviewListRequest request) {
+        StringBuilder sql = new StringBuilder(" WHERE ").append(predicate).append("=:scopeId");
+        Map<String,Object> parameters = new LinkedHashMap<>();
+        parameters.put("scopeId", id);
         if(request.getRating()!=null) { sql.append(" AND r.rating=:rating"); parameters.put("rating",request.getRating()); }
         if(request.getHasImages()!=null) sql.append(request.getHasImages() ? " AND EXISTS " : " AND NOT EXISTS ")
                 .append("(SELECT 1 FROM product_review_images image WHERE image.review_id=r.id)");
@@ -35,10 +36,22 @@ public class ProductReviewQueryRepositoryImpl implements ProductReviewQueryRepos
     }
     private Query bind(Query query, Scope scope) { scope.parameters().forEach(query::setParameter); return query; }
     @Override public long countMatching(UUID product, ReviewListRequest request) {
-        var scope=scope(product,request);
+        return count(scope("r.product_id", product, request));
+    }
+    @Override public long countOwned(Long author, ReviewListRequest request) {
+        return count(scope("r.author_id", author, request));
+    }
+    private long count(Scope scope) {
         return ((Number)bind(entities.createNativeQuery("SELECT COUNT(*) FROM product_reviews r"+scope.sql()),scope).getSingleResult()).longValue();
     }
-    @Override @SuppressWarnings("unchecked") public List<ProductReview> findMatching(UUID product, ReviewListRequest request) {
+    @Override public List<ProductReview> findMatching(UUID product, ReviewListRequest request) {
+        return find(scope("r.product_id", product, request), request);
+    }
+    @Override public List<ProductReview> findOwned(Long author, ReviewListRequest request) {
+        return find(scope("r.author_id", author, request), request);
+    }
+    @SuppressWarnings("unchecked")
+    private List<ProductReview> find(Scope scope, ReviewListRequest request) {
         String order=switch(request.getSort()) {
             case "createdAt,asc" -> "r.created_at ASC,r.id DESC";
             case "createdAt,desc" -> "r.created_at DESC,r.id DESC";
@@ -46,7 +59,6 @@ public class ProductReviewQueryRepositoryImpl implements ProductReviewQueryRepos
             case "rating,desc" -> "r.rating DESC,r.id DESC";
             default -> throw new InvalidReviewRequestException();
         };
-        var scope=scope(product,request);
         return bind(entities.createNativeQuery("SELECT r.* FROM product_reviews r"+scope.sql()+" ORDER BY "+order+" LIMIT :limit OFFSET :offset",ProductReview.class),scope)
                 .setParameter("limit",request.getSize()).setParameter("offset",(long)request.getPage()*request.getSize()).getResultList();
     }

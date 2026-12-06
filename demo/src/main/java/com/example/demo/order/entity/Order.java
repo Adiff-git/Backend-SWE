@@ -47,6 +47,13 @@ public class Order {
     @Column(nullable = false, updatable = false, columnDefinition = "NUMERIC")
     private BigDecimal payableTotal;
     @Builder.Default
+    @Column(nullable = false, updatable = false, columnDefinition = "NUMERIC")
+    private BigDecimal shippingFee = BigDecimal.ZERO;
+    @Column(updatable = false)
+    private Long paymentMethodId;
+    @Column(updatable = false, columnDefinition = "TEXT")
+    private String customerNote;
+    @Builder.Default
     @Column(nullable=false,updatable=false,columnDefinition="NUMERIC")
     private BigDecimal voucherDiscount=BigDecimal.ZERO;
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)

@@ -48,7 +48,7 @@ class AdminInventoryConcurrencyIT extends PostgresTestSupport {
         }
         long order = switch (competitor) {
             case "cancel", "complete" -> checkout.checkout(fixture.owner(), "Before_admin_concurrency",
-                    new com.example.demo.checkout.dto.request.CheckoutRequest(fixture.address())).getOrder().getId();
+                    new com.example.demo.checkout.dto.request.CheckoutRequest(fixture.address(), 1L, null)).getOrder().getId();
             default -> 0L;
         };
         if (competitor.equals("complete")) jdbc.update("UPDATE orders SET status='SHIPPING' WHERE id=?", order);
@@ -103,7 +103,7 @@ class AdminInventoryConcurrencyIT extends PostgresTestSupport {
         }
         long order = switch (competitor) {
             case "cancel", "complete" -> checkout.checkout(fixture.owner(), "Before_admin_reverse",
-                    new com.example.demo.checkout.dto.request.CheckoutRequest(fixture.address())).getOrder().getId();
+                    new com.example.demo.checkout.dto.request.CheckoutRequest(fixture.address(), 1L, null)).getOrder().getId();
             default -> 0L;
         };
         if (competitor.equals("complete")) jdbc.update("UPDATE orders SET status='SHIPPING' WHERE id=?", order);
@@ -153,7 +153,7 @@ class AdminInventoryConcurrencyIT extends PostgresTestSupport {
     private void compete(String action, com.example.demo.fixture.checkout.CheckoutFixtures.Scenario fixture, long order) {
         switch (action) {
             case "checkout" -> checkout.checkout(fixture.owner(), "Admin_checkout_concurrency",
-                    new com.example.demo.checkout.dto.request.CheckoutRequest(fixture.address()));
+                    new com.example.demo.checkout.dto.request.CheckoutRequest(fixture.address(), 1L, null));
             case "cancel" -> orders.cancelOrder(fixture.owner(), order,
                     new com.example.demo.order.dto.request.CancelOrderRequest("Test"));
             case "complete" -> completion.completeOrder(fixture.owner(), order);
@@ -204,7 +204,7 @@ class AdminInventoryConcurrencyIT extends PostgresTestSupport {
         var fixture = transactions.execute(status -> com.example.demo.fixture.checkout.CheckoutFixtures.scenario(entities));
         UUID variant = fixture.variant();
         long order = checkout.checkout(fixture.owner(), "Reservation_floor_test",
-                new com.example.demo.checkout.dto.request.CheckoutRequest(fixture.address())).getOrder().getId();
+                new com.example.demo.checkout.dto.request.CheckoutRequest(fixture.address(), 1L, null)).getOrder().getId();
         assertThat(service.execute(1, new AdminInventoryCommand(UUID.randomUUID(), variant, OperationType.CORRECTION,
                 -998, "Physical count")).availableAfter()).isEqualTo("0");
         assertThatThrownBy(() -> service.execute(1, new AdminInventoryCommand(UUID.randomUUID(), variant,

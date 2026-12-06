@@ -49,7 +49,7 @@ class VoucherConcurrencyIT extends CheckoutIntegrationSupport {
             var result = transactions.execute(tx -> {
                 jdbc.queryForObject("SELECT id FROM vouchers WHERE id=? FOR UPDATE", Long.class, ids[0]);
                 var pending = workers.submit(() -> {
-                    try { return (Object)checkout.checkout(fixture.owner(), "Voucher_wait_key_123", new CheckoutRequest(fixture.address())); }
+                    try { return (Object)checkout.checkout(fixture.owner(), "Voucher_wait_key_123", new CheckoutRequest(fixture.address(), 1L, null)); }
                     catch (RuntimeException failure) { return failure; }
                 });
                 long deadline = System.nanoTime()+TimeUnit.SECONDS.toNanos(4);
@@ -117,7 +117,7 @@ class VoucherConcurrencyIT extends CheckoutIntegrationSupport {
         }
     }
     private Object attempt(Long owner,Long address,String key) {
-        try { return checkout.checkout(owner,key,new CheckoutRequest(address)); }
+        try { return checkout.checkout(owner,key,new CheckoutRequest(address, 1L, null)); }
         catch(RuntimeException failure) { return failure; }
     }
 
@@ -190,7 +190,7 @@ class VoucherConcurrencyIT extends CheckoutIntegrationSupport {
         var workers=Executors.newFixedThreadPool(2);
         try {
             var purchase=workers.submit(() -> transactions.execute(tx -> {
-                var receipt=checkout.checkout(fixture.owner(),"Selection_graph_123",new CheckoutRequest(fixture.address()));
+                var receipt=checkout.checkout(fixture.owner(),"Selection_graph_123",new CheckoutRequest(fixture.address(), 1L, null));
                 purchaseReady.countDown();
                 try {if(!releasePurchase.await(10,TimeUnit.SECONDS)) throw new IllegalStateException("Purchase barrier timed out");}
                 catch(InterruptedException error) {Thread.currentThread().interrupt();throw new IllegalStateException(error);}

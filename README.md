@@ -2,10 +2,8 @@
 
 ## Collaborator setup
 
-This branch includes admin migrations V31–V36 and Product Sharing migration V37.
-The published demo artifact was approved against V1–V30. Demo setup and reset
-require a newly prepared artifact approved against all 37 migrations and the
-current helper. See [the bootstrap maintainer sequence](tools/demo-bootstrap/README.md#maintainer-sequence).
+This branch includes shared direct discounts in migration V40. Demo setup and
+reset use demo-v9, approved against V1–V40 and the current helper. See [the bootstrap maintainer sequence](tools/demo-bootstrap/README.md#maintainer-sequence).
 For standalone application configuration, see the [Product Sharing integration guide](docs/product-sharing/frontend-integration.md).
 
 Run the commands below from the repository root, where `compose.dev.yaml` is located.
@@ -51,7 +49,7 @@ COMPOSE_PROJECT_NAME=backend-swe-demo
 LOCAL_DB_NAME=backend_demo
 LOCAL_DB_USER=backend
 LOCAL_STORAGE_BUCKET=backend-demo-images
-DEMO_BOOTSTRAP_ARTIFACT=.private/demo-bootstrap/artifacts/demo-v6
+DEMO_BOOTSTRAP_ARTIFACT=.private/demo-bootstrap/artifacts/demo-v9
 SERVER_PORT=18081
 LOCAL_DB_PORT=55433
 LOCAL_STORAGE_PORT=14567
@@ -72,7 +70,7 @@ the team's private sharing channel. They are not supplied by a normal Git clone:
 
 ```text
 data/Catalog-Data/                         # Source Git checkout, including .git
-.private/demo-bootstrap/artifacts/demo-v6/ # Complete approved artifact directory
+.private/demo-bootstrap/artifacts/demo-v9/ # Complete approved artifact directory
 ```
 
 The source checkout must be at commit
@@ -420,7 +418,7 @@ Fresh mode does not provide automatic backups or an undo mechanism.
 The selected demo artifact is configured in `.env.local`:
 
 ```dotenv
-DEMO_BOOTSTRAP_ARTIFACT=.private/demo-bootstrap/artifacts/demo-v6
+DEMO_BOOTSTRAP_ARTIFACT=.private/demo-bootstrap/artifacts/demo-v9
 ```
 
 Changing this value alone does not replace the existing database.
@@ -455,7 +453,7 @@ To switch to another approved and compatible artifact:
 Do not assume that every downloaded artifact version is compatible with
 the current backend implementation.
 
-### Upgrading From an Older Demo Release to Demo-v6
+### Upgrading From an Older Demo Release to Demo-v9
 
 Collaborators who previously initialized an older demo release may encounter
 `DATASET_INCOMPATIBLE` after updating the repository.
@@ -464,10 +462,10 @@ If you do not need to preserve your previous demo activity:
 
 1. Update Backend-SWE to the current implementation.
 2. Preserve your existing `.env.local` and private credentials.
-3. Set the selected artifact to `demo-v6`:
+3. Set the selected artifact to `demo-v9`:
 
    ```dotenv
-   DEMO_BOOTSTRAP_ARTIFACT=.private/demo-bootstrap/artifacts/demo-v6
+   DEMO_BOOTSTRAP_ARTIFACT=.private/demo-bootstrap/artifacts/demo-v9
    ```
 
 4. Back up incompatible source checkouts or artifact directories if necessary,

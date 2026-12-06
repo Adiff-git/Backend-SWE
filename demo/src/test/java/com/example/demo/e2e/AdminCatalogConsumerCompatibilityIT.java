@@ -52,7 +52,7 @@ class AdminCatalogConsumerCompatibilityIT extends CheckoutIntegrationSupport {
             assertThat(row.getId()).isEqualTo(fixture.item());assertThat(row.isPurchasable()).isFalse();
             assertThat(row.getQuantity()).isEqualTo(2);assertThat(row.isSelected()).isTrue();
         });
-        assertThatThrownBy(() -> checkout.checkout(fixture.owner(),"Admin_withdrawal_key_123",new CheckoutRequest(fixture.address())))
+        assertThatThrownBy(() -> checkout.checkout(fixture.owner(),"Admin_withdrawal_key_123",new CheckoutRequest(fixture.address(), 1L, null)))
                 .isInstanceOf(NoEligibleCheckoutItemsException.class);
         assertThat(jdbc.queryForMap("SELECT * FROM cart_items WHERE id=?",fixture.item())).isEqualTo(cartBefore);
         assertThat(wishlist.listWishlist(fixture.owner(),0,20).getItems()).isEmpty();
@@ -84,7 +84,7 @@ class AdminCatalogConsumerCompatibilityIT extends CheckoutIntegrationSupport {
             assertThat(row.getId()).isEqualTo(fixture.item());assertThat(row.isPurchasable()).isFalse();
             assertThat(row.isSelected()).isTrue();assertThat(row.getQuantity()).isEqualTo(2);
         });
-        assertThatThrownBy(() -> checkout.checkout(fixture.owner(),"Admin_disable_key_123",new CheckoutRequest(fixture.address())))
+        assertThatThrownBy(() -> checkout.checkout(fixture.owner(),"Admin_disable_key_123",new CheckoutRequest(fixture.address(), 1L, null)))
                 .isInstanceOf(NoEligibleCheckoutItemsException.class);
         assertThat(jdbc.queryForMap("SELECT * FROM cart_items WHERE id=?",fixture.item())).isEqualTo(cartBefore);
         assertThat(publicCatalog.getProduct(fixture.product()).getVariants()).extracting(v -> v.getId())
@@ -102,7 +102,7 @@ class AdminCatalogConsumerCompatibilityIT extends CheckoutIntegrationSupport {
     }
 
     @Test void archiveRestore_shouldPreserveReceiptSnapshotsAndAllocationsAndNotRepublish(){
-        var receipt=checkout.checkout(fixture.owner(),"Admin_history_key_123",new CheckoutRequest(fixture.address()));
+        var receipt=checkout.checkout(fixture.owner(),"Admin_history_key_123",new CheckoutRequest(fixture.address(), 1L, null));
         Long order=receipt.getOrder().getId();
         var items=jdbc.queryForList("SELECT * FROM order_items WHERE order_id=? ORDER BY id",order);
         var allocations=jdbc.queryForList("SELECT * FROM inventory_reservations WHERE order_id=? ORDER BY id",order);
@@ -114,7 +114,7 @@ class AdminCatalogConsumerCompatibilityIT extends CheckoutIntegrationSupport {
         assertThat(jdbc.queryForList("SELECT * FROM inventory_reservations WHERE order_id=? ORDER BY id",order)).isEqualTo(allocations);
         assertThat(jdbc.queryForList("SELECT * FROM inventory_balances ORDER BY id")).isEqualTo(balances);
         assertThat(jdbc.queryForMap("SELECT * FROM checkout_receipts WHERE order_id=?",order)).isEqualTo(storedReceipt);
-        assertThat(checkout.checkout(fixture.owner(),"Admin_history_key_123",new CheckoutRequest(fixture.address())))
+        assertThat(checkout.checkout(fixture.owner(),"Admin_history_key_123",new CheckoutRequest(fixture.address(), 1L, null)))
                 .usingRecursiveComparison().isEqualTo(receipt);
         orders.cancelOrder(fixture.owner(),order,new CancelOrderRequest("customer cancellation after archive"));
         assertThat(jdbc.queryForList("SELECT state FROM inventory_reservations WHERE order_id=?",String.class,order)).containsOnly("RELEASED");
@@ -133,7 +133,7 @@ class AdminCatalogConsumerCompatibilityIT extends CheckoutIntegrationSupport {
         transition(Action.UNPUBLISH);
         var unpublished=admin.get(fixture.product());
         variants.update(fixture.product(),fixture.variant(),price(unpublished,BigDecimal.ZERO));
-        assertThatThrownBy(() -> checkout.checkout(fixture.owner(),"Admin_zero_price_key_123",new CheckoutRequest(fixture.address())))
+        assertThatThrownBy(() -> checkout.checkout(fixture.owner(),"Admin_zero_price_key_123",new CheckoutRequest(fixture.address(), 1L, null)))
                 .isInstanceOf(NoEligibleCheckoutItemsException.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM orders",Long.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory_reservations",Long.class)).isZero();

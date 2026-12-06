@@ -43,7 +43,7 @@ class InventoryConcurrencyIT extends CheckoutIntegrationSupport {
 
     private void assertDuplicateTerminal(boolean completing) throws Exception {
         if (completing) InventoryFixtures.supplyStock(jdbc, fixture.variant(), 2);
-        long order = checkout.checkout(fixture.owner(), "Cancel_race_key_123", new CheckoutRequest(fixture.address())).getOrder().getId();
+        long order = checkout.checkout(fixture.owner(), "Cancel_race_key_123", new CheckoutRequest(fixture.address(), 1L, null)).getOrder().getId();
         if (completing) jdbc.update("UPDATE orders SET status='SHIPPING' WHERE id=?", order);
         CountDownLatch held = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -83,7 +83,7 @@ class InventoryConcurrencyIT extends CheckoutIntegrationSupport {
     @ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void opposingTerminalAction_shouldRejectWithoutBroadeningStateEligibility(boolean completing) throws Exception {
         InventoryFixtures.supplyStock(jdbc, fixture.variant(), 2);
-        long id = checkout.checkout(fixture.owner(), "Opposing_action_123", new CheckoutRequest(fixture.address())).getOrder().getId();
+        long id = checkout.checkout(fixture.owner(), "Opposing_action_123", new CheckoutRequest(fixture.address(), 1L, null)).getOrder().getId();
         if (completing) jdbc.update("UPDATE orders SET status='SHIPPING' WHERE id=?", id);
         CountDownLatch held = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -114,7 +114,7 @@ class InventoryConcurrencyIT extends CheckoutIntegrationSupport {
     @org.junit.jupiter.api.Test
     void anotherCustomersCheckout_shouldPreserveTheAvailabilityAcrossOverlappingConsumption() throws Exception {
         InventoryFixtures.supplyStock(jdbc, fixture.variant(), 4);
-        long original = checkout.checkout(fixture.owner(), "Consume_overlap_123", new CheckoutRequest(fixture.address())).getOrder().getId();
+        long original = checkout.checkout(fixture.owner(), "Consume_overlap_123", new CheckoutRequest(fixture.address(), 1L, null)).getOrder().getId();
         jdbc.update("UPDATE orders SET status='SHIPPING' WHERE id=?", original);
         CheckoutFixtures.Scenario other = transactions.execute(s -> CheckoutFixtures.scenario(entities));
         jdbc.update("UPDATE cart_items SET product_id=?,product_variant_id=? WHERE id=?", fixture.product(), fixture.variant(), other.item());
@@ -129,7 +129,7 @@ class InventoryConcurrencyIT extends CheckoutIntegrationSupport {
         try (var workers = Executors.newFixedThreadPool(2)) {
             var completed = workers.submit(() -> completion.completeOrder(fixture.owner(), original));
             assertThat(consumed.await(10, TimeUnit.SECONDS)).isTrue();
-            var purchased = workers.submit(() -> checkout.checkout(other.owner(), "Other_consume_1234", new CheckoutRequest(other.address())));
+            var purchased = workers.submit(() -> checkout.checkout(other.owner(), "Other_consume_1234", new CheckoutRequest(other.address(), 1L, null)));
             try { awaitLock("inventory_balances"); } finally { commit.countDown(); }
             completed.get(15, TimeUnit.SECONDS);
             assertThat(purchased.get(15, TimeUnit.SECONDS).getOrder().getId()).isNotEqualTo(original);
@@ -142,7 +142,7 @@ class InventoryConcurrencyIT extends CheckoutIntegrationSupport {
     @org.junit.jupiter.api.Test
     void anotherCustomersCheckout_shouldReserveTheUnitsReleasedByAnOverlappingCancellation() throws Exception {
         InventoryFixtures.supplyStock(jdbc, fixture.variant(), 2);
-        long original = checkout.checkout(fixture.owner(), "Release_overlap_123", new CheckoutRequest(fixture.address())).getOrder().getId();
+        long original = checkout.checkout(fixture.owner(), "Release_overlap_123", new CheckoutRequest(fixture.address(), 1L, null)).getOrder().getId();
         CheckoutFixtures.Scenario other = transactions.execute(s -> CheckoutFixtures.scenario(entities));
         jdbc.update("UPDATE cart_items SET product_id=?,product_variant_id=? WHERE id=?", fixture.product(), fixture.variant(), other.item());
         CountDownLatch released = new CountDownLatch(1);
@@ -156,7 +156,7 @@ class InventoryConcurrencyIT extends CheckoutIntegrationSupport {
         try (var workers = Executors.newFixedThreadPool(2)) {
             var cancellation = workers.submit(() -> orders.cancelOrder(fixture.owner(), original, new com.example.demo.order.dto.request.CancelOrderRequest(null)));
             assertThat(released.await(10, TimeUnit.SECONDS)).isTrue();
-            var purchase = workers.submit(() -> checkout.checkout(other.owner(), "After_release_1234", new CheckoutRequest(other.address())));
+            var purchase = workers.submit(() -> checkout.checkout(other.owner(), "After_release_1234", new CheckoutRequest(other.address(), 1L, null)));
             try { awaitLock("inventory_balances"); } finally { commit.countDown(); }
             cancellation.get(15, TimeUnit.SECONDS);
             assertThat(purchase.get(15, TimeUnit.SECONDS).getOrder().getId()).isNotEqualTo(original);
@@ -183,7 +183,7 @@ class InventoryConcurrencyIT extends CheckoutIntegrationSupport {
                 lock.setObject(1, fixture.variant());
                 try (var locked = lock.executeQuery()) { assertThat(locked.next()).isTrue(); }
             }
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> checkout.checkout(fixture.owner(), "Stock_timeout_1234", new CheckoutRequest(fixture.address())))
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> checkout.checkout(fixture.owner(), "Stock_timeout_1234", new CheckoutRequest(fixture.address(), 1L, null)))
                     .isInstanceOfSatisfying(RuntimeException.class, failure -> assertThat(new com.example.demo.common.exception.ApiErrorFactory()
                             .from(failure, "/api/me/cart/checkout").getStatus()).isEqualTo(409));
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders", Long.class)).isZero();
@@ -192,7 +192,7 @@ class InventoryConcurrencyIT extends CheckoutIntegrationSupport {
             assertThat(jdbc.queryForObject("SELECT reserved FROM inventory_balances WHERE original_variant_id=?", Long.class, fixture.variant())).isZero();
             connection.rollback();
         }
-        assertThat(checkout.checkout(fixture.owner(), "Stock_timeout_1234", new CheckoutRequest(fixture.address())).getOrder().getItems()).hasSize(1);
+        assertThat(checkout.checkout(fixture.owner(), "Stock_timeout_1234", new CheckoutRequest(fixture.address(), 1L, null)).getOrder().getItems()).hasSize(1);
     }
 
     static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> stockCases() {
@@ -259,7 +259,7 @@ class InventoryConcurrencyIT extends CheckoutIntegrationSupport {
     }
 
     private Object attempt(long owner, long address, String key) {
-        try { return checkout.checkout(owner, key, new CheckoutRequest(address)); }
+        try { return checkout.checkout(owner, key, new CheckoutRequest(address, 1L, null)); }
         catch (NoEligibleCheckoutItemsException shortage) { return shortage; }
     }
 }

@@ -12,6 +12,21 @@ import org.springframework.data.repository.query.Param;
 public interface OrderItemRepository extends JpaRepository<OrderItem,Long> {
     @Query(value="SELECT id,CAST(variant_options_snapshot AS TEXT) FROM order_items WHERE id IN (:ids) ORDER BY id",nativeQuery=true)
     List<Object[]> findReviewOptionSnapshots(@Param("ids") Collection<Long> ids);
+    @Query(value = """
+        SELECT i.id AS "itemId", i.order_id AS "orderId", i.product_name_snapshot AS "productName",
+               CAST(i.variant_options_snapshot AS TEXT) AS "optionsJson"
+        FROM order_items i JOIN orders o ON o.id = i.order_id
+        WHERE i.id IN (:ids) AND o.customer_id = :actor
+        """, nativeQuery = true)
+    List<ReviewItemSnapshot> findOwnedReviewItemSnapshots(Long actor, Collection<Long> ids);
+
+    interface ReviewItemSnapshot {
+        Long getItemId();
+        Long getOrderId();
+        String getProductName();
+        String getOptionsJson();
+    }
+
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT i FROM OrderItem i WHERE i.id=:item AND i.order.id=:order")
     java.util.Optional<OrderItem> findReviewItemForUpdate(Long order, Long item);

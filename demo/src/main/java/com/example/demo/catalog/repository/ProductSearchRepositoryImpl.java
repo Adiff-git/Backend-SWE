@@ -45,7 +45,8 @@ public class ProductSearchRepositoryImpl implements ProductSearchRepository {
                     new ProductCandidatePage.Candidate((java.util.UUID)row[0], (java.util.UUID)row[1], integer(row[2]),
                             integer(row[7]), integer(row[8]), (BigDecimal)row[9], row[9]==null?null:instant(row[10]),
                             row[9]==null?null:instant(row[11]),criteria.getPricingInstant(), (java.util.UUID)row[12],
-                            integer(row[13]), integer(row[14]), integer(row[15]))));
+                            integer(row[13]), integer(row[14]), integer(row[15])),
+                    (BigDecimal)row[16], ((Number)row[17]).longValue(), ((Number)row[18]).longValue()));
         }
         return java.util.List.copyOf(result);
     }

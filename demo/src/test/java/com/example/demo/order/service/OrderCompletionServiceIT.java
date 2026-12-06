@@ -32,14 +32,14 @@ class OrderCompletionServiceIT extends CheckoutIntegrationSupport {
 
     private long shippingOrder() {
         InventoryFixtures.supplyStock(jdbc, fixture.variant(), 2);
-        long id = checkout.checkout(fixture.owner(), "Completion_key_123", new CheckoutRequest(fixture.address())).getOrder().getId();
+        long id = checkout.checkout(fixture.owner(), "Completion_key_123", new CheckoutRequest(fixture.address(), 1L, null)).getOrder().getId();
         jdbc.update("UPDATE orders SET status='SHIPPING' WHERE id=?", id); // Authorized future progression is a fixture precondition only.
         return id;
     }
 
     @Test void completion_shouldConsumeAtAvailableZeroAndKeepTheOriginalReceiptAndFirstEvent() {
         long id = shippingOrder();
-        var receipt = checkout.checkout(fixture.owner(), "Completion_key_123", new CheckoutRequest(fixture.address()));
+        var receipt = checkout.checkout(fixture.owner(), "Completion_key_123", new CheckoutRequest(fixture.address(), 1L, null));
         var item = jdbc.queryForMap("SELECT * FROM order_items WHERE order_id=?", id);
         clock.set(clock.instant().plusSeconds(1).plusNanos(789));
         completion.completeOrder(fixture.owner(), id);
@@ -52,7 +52,7 @@ class OrderCompletionServiceIT extends CheckoutIntegrationSupport {
         clock.set(CheckoutFixtures.PLACED_AT.minusSeconds(1));
         completion.completeOrder(fixture.owner(), id);
         assertThat(jdbc.queryForMap("SELECT * FROM orders WHERE id=?", id)).isEqualTo(terminal);
-        assertThat(checkout.checkout(fixture.owner(), "Completion_key_123", new CheckoutRequest(fixture.address()))).usingRecursiveComparison().isEqualTo(receipt);
+        assertThat(checkout.checkout(fixture.owner(), "Completion_key_123", new CheckoutRequest(fixture.address(), 1L, null))).usingRecursiveComparison().isEqualTo(receipt);
     }
 
     @Test void legacyCompletion_shouldChangeNoStockAndForeignOwnerShouldRemainNotFound() {

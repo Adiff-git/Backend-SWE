@@ -4,7 +4,7 @@ import com.example.demo.voucher.dto.response.VoucherSnapshot;
 import lombok.Getter;
 import lombok.EqualsAndHashCode;
 @Getter @EqualsAndHashCode(callSuper=true)
-public final class CheckoutOrderReceiptV2 extends CheckoutOrderReceipt {
+public class CheckoutOrderReceiptV2 extends CheckoutOrderReceipt {
     private final SellingPrice voucherDiscount;
     private final VoucherSnapshot voucher;
     public CheckoutOrderReceiptV2(CheckoutOrderReceipt original, SellingPrice discount, VoucherSnapshot voucher) {
