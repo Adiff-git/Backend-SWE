@@ -570,7 +570,7 @@
             }
           }
         },
-        "description": "Omitted fields are preserved. Only title and description are editable after issuance or redemption.",
+        "description": "Omitted fields are preserved. Only title, description and claimableByCode are editable after issuance or redemption.",
         "parameters": [
           {
             "name": "id",
@@ -4521,7 +4521,9 @@
     "/api/categories": {
       "get": {
         "operationId": "listCategories",
-        "tags": ["Catalog"],
+        "tags": [
+          "Catalog"
+        ],
         "summary": "List storefront categories",
         "description": "Returns all categories sorted by name and ID. Use id as categoryId in GET /api/products.",
         "security": [],
@@ -6969,8 +6971,8 @@
           "Cart"
         ],
         "operationId": "applyCartVoucher",
-        "summary": "Select an owned Voucher entitlement",
-        "description": "Only walletEntitlementId is accepted, never a code/definition ID. Failed replacement preserves previous selection. Owned inapplicable grant422 with safe reason; foreign/unknown404. Empty/no eligible Cart rejects without creating one. No quota allocation. Missing body400 even without media; unsupported nonempty media415. No query parameters, owner overrides or nonempty undeclared bodies. Strict JSON object keys, canonical UUIDs and JSON integer quantities1..999; duplicates/unknown fields are rejected.",
+        "summary": "Select an owned Voucher entitlement or enter a voucher code",
+        "description": "Accepts exactly one of walletEntitlementId (an owned grant) or code (an entered voucher code). A code is trimmed and matched case-insensitively; when the customer does not yet hold it, it is added to the wallet if the voucher is claimable by code and active, and the claim and selection commit together, so a rejected selection keeps no grant. Unknown, non-claimable, inactive, scheduled, expired or exhausted codes return 422 VOUCHER_CODE_INVALID; a used code returns 409 VOUCHER_ALREADY_USED; code attempts are rate-limited per customer (429 VOUCHER_CODE_RATE_LIMITED with Retry-After). Failed replacement preserves previous selection. Owned inapplicable grant 422 with safe reason; foreign/unknown entitlement 404. Empty/no eligible Cart rejects without creating one. No quota allocation. Missing body 400 even without media; unsupported nonempty media 415. No query parameters, owner overrides or undeclared fields; duplicates/unknown fields are rejected.",
         "security": [
           {
             "bearerAuth": []
@@ -7185,6 +7187,30 @@
               }
             }
           },
+          "429": {
+            "description": "VOUCHER_CODE_RATE_LIMITED: too many code attempts; retry after Retry-After seconds.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Unexpected safe server error.",
             "headers": {
@@ -7214,16 +7240,34 @@
               "schema": {
                 "$ref": "#/components/schemas/ApplyCartVoucherRequest"
               },
-              "example": {
-                "walletEntitlementId": 901
+              "examples": {
+                "wallet": {
+                  "value": {
+                    "walletEntitlementId": 901
+                  }
+                },
+                "code": {
+                  "value": {
+                    "code": "welcome10"
+                  }
+                }
               }
             },
             "application/*+json": {
               "schema": {
                 "$ref": "#/components/schemas/ApplyCartVoucherRequest"
               },
-              "example": {
-                "walletEntitlementId": 901
+              "examples": {
+                "wallet": {
+                  "value": {
+                    "walletEntitlementId": 901
+                  }
+                },
+                "code": {
+                  "value": {
+                    "code": "welcome10"
+                  }
+                }
               }
             }
           }
@@ -7494,6 +7538,266 @@
         ]
       }
     },
+    "/api/me/vouchers/claims": {
+      "post": {
+        "tags": [
+          "Vouchers"
+        ],
+        "operationId": "claimVoucherCode",
+        "summary": "Add a voucher to the wallet by entering its code",
+        "description": "Requires MANAGE_CART. The code is trimmed and matched case-insensitively. A voucher the customer already holds unused is returned with 200, even if no longer claimable; otherwise one entitlement is granted (201) when the voucher is claimable by code and active. Every other code returns the same 422 VOUCHER_CODE_INVALID without revealing whether it exists. Attempts are rate-limited per customer (default 10 per minute, voucher.code-attempts-per-minute).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoucherCodeClaimRequest"
+              },
+              "example": {
+                "code": "welcome10"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The voucher was already in the wallet.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherWalletDetail"
+                },
+                "example": {
+                  "walletEntitlementId": 901,
+                  "voucherId": 801,
+                  "code": "WELCOME10",
+                  "title": "Ten percent off",
+                  "discountType": "PERCENTAGE",
+                  "discountValue": 10,
+                  "maximumDiscount": null,
+                  "minimumSubtotal": {
+                    "amount": 0,
+                    "currency": "VND"
+                  },
+                  "description": null,
+                  "validFrom": null,
+                  "validUntil": null,
+                  "enabled": true,
+                  "grantedAt": "2026-11-20T12:00:00Z",
+                  "applicable": true,
+                  "ineligibilityReason": null,
+                  "entitlementState": "AVAILABLE",
+                  "consumedAt": null
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The voucher was added to the wallet.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherWalletDetail"
+                },
+                "example": {
+                  "walletEntitlementId": 901,
+                  "voucherId": 801,
+                  "code": "WELCOME10",
+                  "title": "Ten percent off",
+                  "discountType": "PERCENTAGE",
+                  "discountValue": 10,
+                  "maximumDiscount": null,
+                  "minimumSubtotal": {
+                    "amount": 0,
+                    "currency": "VND"
+                  },
+                  "description": null,
+                  "validFrom": null,
+                  "validUntil": null,
+                  "enabled": true,
+                  "grantedAt": "2026-11-20T12:00:00Z",
+                  "applicable": true,
+                  "ineligibilityReason": null,
+                  "entitlementState": "AVAILABLE",
+                  "consumedAt": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed body, empty code, duplicate or unknown fields, or query parameters.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/current identity unavailable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing MANAGE_CART authority.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VOUCHER_ALREADY_USED: the customer has already used this voucher.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "JSON media type is required.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VOUCHER_CODE_INVALID: unknown, non-claimable, disabled, scheduled, expired or exhausted code.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "VOUCHER_CODE_RATE_LIMITED: too many code attempts.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected safe server error.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/me/vouchers/{walletEntitlementId}": {
       "get": {
         "tags": [
@@ -7501,7 +7805,7 @@
         ],
         "operationId": "getWalletEntitlement",
         "summary": "Read your grant including consumed history",
-        "description": "Authenticated own grant; foreign/unknown same404. Consumed own history remains readable. No query/body. No public discovery, code claiming or admin granting API.",
+        "description": "Authenticated own grant; foreign/unknown same404. Consumed own history remains readable. No query/body. No public discovery; codes are claimed through POST /api/me/vouchers/claims.",
         "security": [
           {
             "bearerAuth": []
@@ -14464,6 +14768,11 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "claimableByCode": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true, customers may add this voucher to their wallet by entering its code (POST /api/me/vouchers/claims). Defaults to false so privately issued codes stay grant-only."
           }
         },
         "required": [
@@ -14571,6 +14880,10 @@
                 "type": "null"
               }
             ]
+          },
+          "claimableByCode": {
+            "type": "boolean",
+            "description": "Editable even after issuance or redemption."
           }
         },
         "additionalProperties": false,
@@ -15055,16 +15368,26 @@
       },
       "AdminCustomerStatusCommand": {
         "oneOf": [
-          {"$ref": "#/components/schemas/AdminCustomerSuspension"},
-          {"$ref": "#/components/schemas/AdminCustomerReactivation"}
+          {
+            "$ref": "#/components/schemas/AdminCustomerSuspension"
+          },
+          {
+            "$ref": "#/components/schemas/AdminCustomerReactivation"
+          }
         ]
       },
       "AdminCustomerReactivation": {
         "type": "object",
-        "required": ["status", "identityVerified", "verificationCaseReference"],
+        "required": [
+          "status",
+          "identityVerified",
+          "verificationCaseReference"
+        ],
         "additionalProperties": false,
         "properties": {
-          "status": {"const": "ACTIVE"},
+          "status": {
+            "const": "ACTIVE"
+          },
           "identityVerified": {
             "type": "boolean",
             "const": true,
@@ -15104,12 +15427,25 @@
       },
       "AdminOrderSecurityProblem": {
         "type": "object",
-        "required": ["type", "title", "status", "detail"],
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail"
+        ],
         "properties": {
-          "type": {"type": "string"},
-          "title": {"type": "string"},
-          "status": {"type": "integer"},
-          "detail": {"type": "string"}
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          }
         }
       },
       "AdminOrderCustomer": {
@@ -16381,12 +16717,19 @@
             "minLength": 1
           },
           "parentCategoryId": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid",
             "description": "Parent category ID. Null for a root category."
           }
         },
-        "required": ["id", "name", "parentCategoryId"],
+        "required": [
+          "id",
+          "name",
+          "parentCategoryId"
+        ],
         "additionalProperties": false
       },
       "CategorySummary": {
@@ -17059,7 +17402,10 @@
             "$ref": "#/components/schemas/ProductPriceRange"
           },
           "averageRating": {
-            "type": ["number", "null"],
+            "type": [
+              "number",
+              "null"
+            ],
             "minimum": 1,
             "maximum": 5,
             "description": "Average rating rounded to two decimal places. Null without reviews."
@@ -17101,8 +17447,16 @@
       },
       "ProductSearchListingItem": {
         "allOf": [
-          {"$ref": "#/components/schemas/ProductListingItem"},
-          {"required": ["averageRating", "reviewCount", "unitsSold"]}
+          {
+            "$ref": "#/components/schemas/ProductListingItem"
+          },
+          {
+            "required": [
+              "averageRating",
+              "reviewCount",
+              "unitsSold"
+            ]
+          }
         ]
       },
       "CatalogSearchProblem": {
@@ -18248,16 +18602,32 @@
       },
       "ApplyCartVoucherRequest": {
         "type": "object",
+        "description": "Exactly one of walletEntitlementId or code.",
         "properties": {
           "walletEntitlementId": {
             "type": "integer",
             "format": "int64",
             "minimum": 1,
             "maximum": 9223372036854775807
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Entered voucher code; trimmed and matched case-insensitively."
           }
         },
-        "required": [
-          "walletEntitlementId"
+        "oneOf": [
+          {
+            "required": [
+              "walletEntitlementId"
+            ]
+          },
+          {
+            "required": [
+              "code"
+            ]
+          }
         ],
         "additionalProperties": false
       },
@@ -20625,6 +20995,21 @@
           "taxonomyVersion",
           "replay",
           "isPrimary"
+        ],
+        "additionalProperties": false
+      },
+      "VoucherCodeClaimRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Trimmed and matched case-insensitively."
+          }
+        },
+        "required": [
+          "code"
         ],
         "additionalProperties": false
       }

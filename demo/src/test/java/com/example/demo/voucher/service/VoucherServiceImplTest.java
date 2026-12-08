@@ -22,9 +22,10 @@ class VoucherServiceImplTest {
     private final VoucherRepository definitions = mock(VoucherRepository.class);
     private final VoucherEntitlementRepository grants = mock(VoucherEntitlementRepository.class);
     private final VoucherCustomerUsageRepository usages = mock(VoucherCustomerUsageRepository.class);
+    private final com.example.demo.voucher.repository.AdminVoucherRepository issuer = mock(com.example.demo.voucher.repository.AdminVoucherRepository.class);
     private final Instant event = Instant.parse("2026-11-20T12:00:00Z");
     private final VoucherServiceImpl service = new VoucherServiceImpl(definitions, grants, usages,
-            new VoucherValidator(), new VoucherCalculator(), new VoucherConverter(), Clock.systemUTC());
+            new VoucherValidator(), new VoucherCalculator(), new VoucherConverter(), Clock.systemUTC(), issuer);
     @Test void getPreview_shouldAvoidAllVoucherReadsWithoutSelection() {
         var preview = service.getPreview(1L, null, BigInteger.TEN, event);
         assertThat(preview.getDiscount()).isZero();
@@ -77,7 +78,7 @@ class VoucherServiceImplTest {
         when(usages.lockUsage(3L, 1L)).thenReturn(Optional.of(usage));
         when(grants.lockOwned(1L, 2L)).thenReturn(Optional.of(grant));
         when(clock.instant()).thenReturn(event);
-        var lockedService = new VoucherServiceImpl(definitions, grants, usages, new VoucherValidator(), new VoucherCalculator(), new VoucherConverter(), clock);
+        var lockedService = new VoucherServiceImpl(definitions, grants, usages, new VoucherValidator(), new VoucherCalculator(), new VoucherConverter(), clock, issuer);
         var quote = captured ? lockedService.lockCheckoutVoucher(1L,2L,BigInteger.TEN,event) : lockedService.lockCheckoutVoucher(1L, 2L, BigInteger.TEN);
         assertThat(quote.getEvent()).isEqualTo(event);
         var sequence = org.mockito.Mockito.inOrder(definitions, usages, grants, clock);

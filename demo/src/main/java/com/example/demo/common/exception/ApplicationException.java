@@ -20,6 +20,9 @@ public abstract class ApplicationException extends RuntimeException {
     /** Explicit safe domain extensions, empty unless the domain contract defines them. */
     public java.util.Map<String,Object> getProperties() { return java.util.Map.of(); }
 
+    /** Safe response headers the domain contract defines, such as Retry-After. */
+    public java.util.Map<String,String> getHeaders() { return java.util.Map.of(); }
+
     public int getStatus() {
 		return status;
 	}

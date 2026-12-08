@@ -24,6 +24,8 @@ public class VoucherServiceImpl implements VoucherService {
     private final VoucherCalculator calculator;
     private final VoucherConverter converter;
     private final Clock clock;
+    private final com.example.demo.voucher.repository.AdminVoucherRepository issuer;
+    private static final java.util.regex.Pattern CODE = java.util.regex.Pattern.compile("[A-Z0-9_-]{1,64}");
     @Override @Transactional(readOnly=true, isolation=Isolation.READ_COMMITTED)
     public VoucherPreview getPreview(Long owner, Long grant, BigInteger base, Instant event) {
         if (owner == null || owner <= 0) throw new IdentityUnavailableException();
@@ -102,6 +104,37 @@ public class VoucherServiceImpl implements VoucherService {
         if(grant==null || grant<=0 || base==null || base.signum()<0) throw new com.example.demo.voucher.exception.InvalidVoucherRequestException();
         var row=definitions.findWalletDetail(owner,grant).orElseThrow(com.example.demo.voucher.exception.VoucherNotFoundException::new);
         return new com.example.demo.voucher.dto.response.VoucherWalletDetail(converter.toWallet(row,walletReason(row,base,event)),row.getEntitlementState(),row.getConsumedAt());
+    }
+    @Override @Transactional(isolation=Isolation.READ_COMMITTED)
+    public com.example.demo.voucher.dto.response.VoucherCodeClaim claimByCode(Long owner, String code, Instant event) {
+        if (owner==null || owner<=0) throw new IdentityUnavailableException();
+        java.util.Objects.requireNonNull(event,"Claim instant is required");
+        String normalized = normalizeCode(code);
+        var definition = definitions.lockDefinitionByCode(normalized).orElseThrow(com.example.demo.voucher.exception.VoucherCodeInvalidException::new);
+        var held = grants.findForVoucher(owner, definition.getId()).orElse(null);
+        if (held != null) {
+            if ("AVAILABLE".equals(held.getState())) return new com.example.demo.voucher.dto.response.VoucherCodeClaim(held.getId(), false);
+            throw new com.example.demo.voucher.exception.VoucherAlreadyUsedException();
+        }
+        if (!definition.getClaimableByCode() || !active(definition, event)) throw new com.example.demo.voucher.exception.VoucherCodeInvalidException();
+        Long limit = definition.getPerCustomerUsageLimit();
+        if (limit != null && usages.findUsage(definition.getId(), owner).map(VoucherCustomerUsageRepository.UsageRow::getRedeemedCount).orElse(0L) >= limit)
+            throw new com.example.demo.voucher.exception.VoucherAlreadyUsedException();
+        return new com.example.demo.voucher.dto.response.VoucherCodeClaim(issuer.issue(definition.getId(), owner, event), true);
+    }
+    /** Trims surrounding whitespace and matches regardless of case; stored codes are upper-case. */
+    static String normalizeCode(String code) {
+        if (code == null) throw new com.example.demo.voucher.exception.InvalidVoucherRequestException();
+        String normalized = code.strip().toUpperCase(java.util.Locale.ROOT);
+        if (normalized.isEmpty()) throw new com.example.demo.voucher.exception.InvalidVoucherRequestException();
+        if (!CODE.matcher(normalized).matches()) throw new com.example.demo.voucher.exception.VoucherCodeInvalidException();
+        return normalized;
+    }
+    private static boolean active(VoucherRepository.DefinitionRow definition, Instant event) {
+        return definition.getEnabled()
+            && (definition.getValidFrom()==null || !event.isBefore(definition.getValidFrom()))
+            && (definition.getValidUntil()==null || event.isBefore(definition.getValidUntil()))
+            && (definition.getGlobalUsageLimit()==null || definition.getRedeemedCount()<definition.getGlobalUsageLimit());
     }
     private String walletReason(VoucherRepository.WalletRow row,BigInteger base,Instant event) {
         return validator.eligibilityReason(true,row.getEntitlementState(),row.getEnabled(),row.getValidFrom(),row.getValidUntil(),row.getRedeemedCount(),row.getGlobalUsageLimit(),row.getCustomerRedeemedCount(),row.getPerCustomerUsageLimit(),base,row.getMinimumSubtotal().toBigIntegerExact(),event);

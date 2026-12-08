@@ -26,6 +26,7 @@ public class AdminVoucherValidator {
     }
 
     public void validateMetadata(AdminVoucherDefinition definition, boolean title, boolean description) {
+        if (definition.getClaimableByCode() == null) throw invalid();
         if ((title && !beans.validateProperty(definition, "title").isEmpty())
                 || (description && !beans.validateProperty(definition, "description").isEmpty())) throw invalid();
     }
