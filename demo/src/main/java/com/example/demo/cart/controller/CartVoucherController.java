@@ -16,7 +16,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 public class CartVoucherController {
     private final CartVoucherService service; private final CurrentUserIdProvider identity; private final CartRequestReader reader;
     @PutMapping public CartResponse applyVoucher(@Valid @RequestBody ApplyCartVoucherRequest body, HttpServletRequest request) {
-        reader.noQuery(request); return service.applyVoucher(identity.getCurrentUserId(), body.getWalletEntitlementId());
+        reader.noQuery(request);
+        return body.getCode() != null ? service.applyVoucherCode(identity.getCurrentUserId(), body.getCode())
+                : service.applyVoucher(identity.getCurrentUserId(), body.getWalletEntitlementId());
     }
     @DeleteMapping public ResponseEntity<Void> removeVoucher(HttpServletRequest request) {
         reader.noBody(request); service.removeVoucher(identity.getCurrentUserId()); return ResponseEntity.noContent().build();

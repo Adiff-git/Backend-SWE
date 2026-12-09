@@ -100,6 +100,7 @@ public class AuthSecurityConfiguration {
                 .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/me/orders/*/cancel").hasAuthority("MANAGE_ORDER")
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/payment-methods").hasAuthority("MANAGE_CHECKOUT")
                 .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/me/cart/checkout").hasAuthority("MANAGE_CHECKOUT")
+                .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/me/vouchers/claims").hasAuthority("MANAGE_CART")
                 .requestMatchers(org.springframework.http.HttpMethod.PUT,"/api/me/cart/voucher").hasAuthority("MANAGE_CART")
                 .requestMatchers(org.springframework.http.HttpMethod.DELETE,"/api/me/cart/voucher").hasAuthority("MANAGE_CART")
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/cart").hasAuthority("MANAGE_CART")

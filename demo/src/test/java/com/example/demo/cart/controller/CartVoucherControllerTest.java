@@ -42,13 +42,20 @@ class CartVoucherControllerTest {
     @ParameterizedTest @ValueSource(strings={"", "null", "[]", "{}", "{\"walletEntitlementId\":null}",
         "{\"walletEntitlementId\":\"1\"}", "{\"walletEntitlementId\":0}", "{\"walletEntitlementId\":-1}",
         "{\"walletEntitlementId\":1.0}", "{\"walletEntitlementId\":1e0}", "{\"walletEntitlementId\":9223372036854775808}",
-        "{\"walletEntitlementId\":1,\"walletEntitlementId\":2}", "{\"code\":\"TEN\"}",
+        "{\"walletEntitlementId\":1,\"walletEntitlementId\":2}", "{\"code\":\"TEN\",\"walletEntitlementId\":1}",
+        "{\"code\":\"\"}", "{\"code\":\"  \"}", "{\"code\":null}", "{\"code\":1}", "{\"code\":\"A\",\"code\":\"B\"}",
         "{\"voucherId\":1}", "{\"walletEntitlementId\":1,\"userId\":2}", "{\"walletEntitlementId\":1} {}"})
     void applyVoucher_shouldRejectMalformedOrOverrideInputBeforeService(String body) throws Exception {
         mvc.perform(put("/api/me/cart/voucher").with(jwt().authorities(new SimpleGrantedAuthority("MANAGE_CART")))
             .contentType("application/json").content(body)).andExpect(status().isBadRequest())
             .andExpect(header().string("Cache-Control", "private, no-store"));
         verifyNoInteractions(service);
+    }
+    @Test void applyVoucher_shouldRouteEnteredCodeToCodeService() throws Exception {
+        mvc.perform(put("/api/me/cart/voucher").with(jwt().authorities(new SimpleGrantedAuthority("MANAGE_CART")))
+            .contentType("application/json").content("{\"code\":\" ten \"}")).andExpect(status().isOk());
+        org.mockito.Mockito.verify(service).applyVoucherCode(1L, " ten ");
+        org.mockito.Mockito.verifyNoMoreInteractions(service);
     }
     @Test void endpoints_shouldAuthenticateAndAuthorizeBeforeParsing() throws Exception {
         mvc.perform(put("/api/me/cart/voucher").contentType("application/json").content("bad")).andExpect(status().isUnauthorized());

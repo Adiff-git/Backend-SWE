@@ -31,11 +31,21 @@ public class CartVoucherTransactionServiceImpl implements CartVoucherTransaction
     @Override public CartResponse applyVoucher(Long owner, Long grant, PreparedImageUrls urls) {
         validator.owner(owner);
         if (grant == null || grant<=0) throw new com.example.demo.cart.exception.InvalidCartRequestException();
+        return select(owner, urls, at -> grant);
+    }
+    @Override public CartResponse applyVoucherCode(Long owner, String code, PreparedImageUrls urls) {
+        validator.owner(owner);
+        if (code == null || code.isBlank()) throw new com.example.demo.cart.exception.InvalidCartRequestException();
+        // The cart lock is taken before the voucher definition lock, the same order checkout uses.
+        return select(owner, urls, at -> vouchers.claimByCode(owner, code, at).getWalletEntitlementId());
+    }
+    private CartResponse select(Long owner, PreparedImageUrls urls, java.util.function.Function<java.time.Instant,Long> grantSource) {
         carts.setLockTimeout(lockTimeoutMs + "ms");
         Cart cart = carts.findOwnedForUpdate(owner).orElse(null);
         List<CartItem> rows = cart == null ? List.of() : items.findByCartIdOrderByAddedAtDescIdAsc(cart.getId());
         var prepared = catalog.preparePricing(rows.stream().map(CartItem::getProductVariantId).toList(), clock.instant().truncatedTo(ChronoUnit.MICROS));
         var states = catalog.getCartPresentation(prepared, urls);
+        Long grant = grantSource.apply(prepared.getPricingInstant());
         // Calculate the merchandise base without evaluating or clearing an old selection.
         CartResponse base = previews.getCartResponse(null, rows, states, false,prepared.getPricingInstant());
         var quote = vouchers.getPreview(owner, grant, base.getSelectedSubtotal().getAmount(), prepared.getPricingInstant());

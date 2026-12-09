@@ -31,11 +31,11 @@ public class AdminVoucherRepository {
         """;
     private static final String COLUMNS = """
         code,title,description,discount_type,discount_value,minimum_subtotal,maximum_discount,
-        valid_from,valid_until,global_usage_limit,per_customer_usage_limit,enabled
+        valid_from,valid_until,global_usage_limit,per_customer_usage_limit,enabled,claimable_by_code
         """;
     private static final String VALUES = """
         :code,:title,:description,:type,:value,:minimum,:maximum,
-        :starts,:ends,:globalLimit,:customerLimit,:enabled
+        :starts,:ends,:globalLimit,:customerLimit,:enabled,:claimable
         """;
     private static final String SELECT = "SELECT v.*, " + STATE + " AS status, "
             + "(SELECT COUNT(*) FROM voucher_entitlements e WHERE e.voucher_id=v.id) AS grant_count FROM vouchers v";
@@ -87,9 +87,9 @@ public class AdminVoucherRepository {
     }
 
     public void updateMetadata(long id, AdminVoucherDefinition definition) {
-        jdbc.sql("UPDATE vouchers SET title=:title, description=:description WHERE id=:id")
+        jdbc.sql("UPDATE vouchers SET title=:title, description=:description, claimable_by_code=:claimable WHERE id=:id")
                 .param("title", definition.getTitle()).param("description", definition.getDescription())
-                .param("id", id).update();
+                .param("claimable", definition.getClaimableByCode()).param("id", id).update();
     }
 
     public void setEnabled(long id, boolean enabled) {
@@ -124,7 +124,8 @@ public class AdminVoucherRepository {
                 .addValue("starts", utc(value.getValidFrom()), Types.TIMESTAMP_WITH_TIMEZONE)
                 .addValue("ends", utc(value.getValidUntil()), Types.TIMESTAMP_WITH_TIMEZONE)
                 .addValue("globalLimit", value.getGlobalUsageLimit()).addValue("customerLimit", value.getPerCustomerUsageLimit())
-                .addValue("enabled", value.getEnabled());
+                .addValue("enabled", value.getEnabled())
+                .addValue("claimable", value.getClaimableByCode());
     }
 
     private AdminVoucherResponse map(ResultSet row, int number) throws SQLException {
@@ -134,7 +135,8 @@ public class AdminVoucherRepository {
                 row.getString("description"), VoucherDiscountType.valueOf(row.getString("discount_type")),
                 row.getBigDecimal("discount_value"), row.getBigDecimal("minimum_subtotal"), row.getBigDecimal("maximum_discount"),
                 instant(row, "valid_from"), instant(row, "valid_until"), limit,
-                row.getObject("per_customer_usage_limit", Long.class), row.getBoolean("enabled"));
+                row.getObject("per_customer_usage_limit", Long.class), row.getBoolean("enabled"),
+                row.getBoolean("claimable_by_code"));
         return new AdminVoucherResponse(row.getLong("id"), definition, Status.valueOf(row.getString("status")),
                 redeemed, limit == null ? null : limit - redeemed, row.getLong("grant_count"));
     }

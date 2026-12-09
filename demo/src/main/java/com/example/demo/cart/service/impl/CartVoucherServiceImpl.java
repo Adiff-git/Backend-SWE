@@ -18,6 +18,8 @@ public class CartVoucherServiceImpl implements CartVoucherService {
     private final CartValidator validator;
     private final com.example.demo.cart.service.CartWalletReadService walletContext;
     private final com.example.demo.voucher.service.VoucherService vouchers;
+    private final com.example.demo.voucher.service.VoucherCodeAttemptLimiter attempts;
+    private final java.time.Clock clock;
     @Override public CartResponse applyVoucher(Long owner, Long grant) {
         validator.owner(owner);
         var ids = items.findVariantIdsForOwner(owner);
@@ -30,5 +32,16 @@ public class CartVoucherServiceImpl implements CartVoucherService {
     }
     @Override public com.example.demo.voucher.dto.response.VoucherWalletDetail getWalletEntitlement(Long owner,Long grant) {
         validator.owner(owner); var context=walletContext.getPricingContext(owner); return vouchers.getWalletEntitlement(owner,grant,context.getSubtotal(),context.getPricingInstant());
+    }
+    @Override public ClaimedVoucher claimVoucherCode(Long owner, String code) {
+        validator.owner(owner); attempts.acquire(owner);
+        var claim = vouchers.claimByCode(owner, code, clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+        return new ClaimedVoucher(getWalletEntitlement(owner, claim.getWalletEntitlementId()), claim.isCreated());
+    }
+    @Override public CartResponse applyVoucherCode(Long owner, String code) {
+        validator.owner(owner); attempts.acquire(owner);
+        var ids = items.findVariantIdsForOwner(owner);
+        PreparedImageUrls urls = ids.isEmpty() || !catalog.hasImageCandidates(ids) ? null : images.prepare();
+        return transactions.applyVoucherCode(owner, code, urls);
     }
 }

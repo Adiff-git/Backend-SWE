@@ -37,7 +37,7 @@ public class AdminVoucherController {
             required = true, content = @Content(schema = @Schema(implementation =
                     com.example.demo.voucher.dto.request.AdminVoucherDefinition.class), examples = @ExampleObject(value = """
                     {"code":"WELCOME","title":"Welcome","discountType":"PERCENTAGE","discountValue":10,
-                     "minimumSubtotal":100000,"maximumDiscount":50000,"enabled":true}
+                     "minimumSubtotal":100000,"maximumDiscount":50000,"enabled":true,"claimableByCode":true}
                     """))))
     @ApiResponse(responseCode = "201", description = "Voucher created")
     @ApiResponse(responseCode = "400", description = "Invalid voucher definition")
@@ -65,7 +65,7 @@ public class AdminVoucherController {
     }
 
     @Operation(summary = "Update voucher fields",
-            description = "Omitted fields are preserved. After issuance or redemption only title and description are editable.",
+            description = "Omitted fields are preserved. After issuance or redemption only title, description and claimableByCode are editable.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(schema = @Schema(type = "object"), examples = @ExampleObject(value = "{\"title\":\"Updated title\"}"))))
     @ApiResponse(responseCode = "400", description = "Invalid voucher fields")

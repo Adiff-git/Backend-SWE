@@ -24,4 +24,6 @@ public class AdminVoucherDefinition {
     @Positive Long globalUsageLimit;
     @Positive Long perCustomerUsageLimit;
     @NotNull Boolean enabled;
+    /** When true, customers may add this voucher to their wallet by entering its code. */
+    @NotNull Boolean claimableByCode;
 }

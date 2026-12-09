@@ -20,6 +20,8 @@ public class AdminVoucherFields {
     private static final Set<String> TIME = Set.of("validFrom", "validUntil");
     private static final Set<String> MONEY = Set.of("discountValue", "minimumSubtotal", "maximumDiscount");
     private static final Set<String> LIMITS = Set.of("globalUsageLimit", "perCustomerUsageLimit");
+    private static final Set<String> BOOLEANS = Set.of("enabled", "claimableByCode");
+    private static final Set<String> FROZEN_EDITABLE = Set.of("title", "description", "claimableByCode");
     private static final Set<String> NULLABLE = Set.of("description", "validFrom", "validUntil",
             "maximumDiscount", "globalUsageLimit", "perCustomerUsageLimit");
     private static final JsonMapper INPUT = JsonMapper.builder(JsonFactory.builder()
@@ -50,11 +52,13 @@ public class AdminVoucherFields {
     public AdminVoucherDefinition read(JsonNode input, AdminVoucherDefinition existing, boolean frozen) {
         if (!(input instanceof ObjectNode object) || object.isEmpty()) throw invalid();
         ObjectNode target = existing == null ? json.createObjectNode() : json.valueToTree(existing);
+        if (existing == null) target.put("claimableByCode", false);
         for (String name : object.propertyNames()) {
             JsonNode node = object.get(name);
             if (existing != null && "enabled".equals(name)) throw invalid();
-            if (frozen && !Set.of("title", "description").contains(name)) {
-                throw new AdminVoucherException(409, "Only title and description may change after issuance or redemption");
+            if (frozen && !FROZEN_EDITABLE.contains(name)) {
+                throw new AdminVoucherException(409,
+                        "Only title, description and claimableByCode may change after issuance or redemption");
             }
             if (node.isNull() && NULLABLE.contains(name)) {
                 target.set(name, node);
@@ -71,7 +75,7 @@ public class AdminVoucherFields {
                 target.put(name, node.decimalValue().stripTrailingZeros());
             } else if ((TEXT.contains(name) && node.isString())
                     || (LIMITS.contains(name) && node.isIntegralNumber() && node.canConvertToLong())
-                    || ("enabled".equals(name) && node.isBoolean())) {
+                    || (BOOLEANS.contains(name) && node.isBoolean())) {
                 target.set(name, node);
             } else {
                 throw invalid();

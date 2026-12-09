@@ -28,6 +28,6 @@ class AdminVoucherValidatorTest {
 
     private AdminVoucherDefinition definition(VoucherDiscountType type, String value, BigDecimal cap) {
         return new AdminVoucherDefinition("DEMO", "Test voucher", null, type, new BigDecimal(value), BigDecimal.ZERO,
-                cap, null, null, null, null, true);
+                cap, null, null, null, null, true, false);
     }
 }
