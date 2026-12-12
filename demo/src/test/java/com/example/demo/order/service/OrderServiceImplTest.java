@@ -64,7 +64,7 @@ class OrderServiceImplTest {
     private final Clock clock = mock(Clock.class);
     private final com.example.demo.order.repository.OrderItemRepository items = mock(com.example.demo.order.repository.OrderItemRepository.class);
     private final com.example.demo.inventory.service.InventoryService inventory = mock(com.example.demo.inventory.service.InventoryService.class);
-    private final OrderService service = new OrderServiceImpl(reads, images, new OrderConverter(),orders,new OrderValidator(),clock,items,inventory);
+    private final OrderService service = new OrderServiceImpl(reads, images, new OrderConverter(),orders,new OrderValidator(),clock,items,inventory,org.mockito.Mockito.mock(com.example.demo.points.service.PointWalletService.class),org.mockito.Mockito.mock(com.example.demo.order.repository.OrderCancellationRequestRepository.class));
 
     @Test void listOrders_shouldNeverPrepareImagesOnCountShortcut() {
         OrderListRequest request = new OrderListRequest(Integer.MAX_VALUE,100,null,"placedAt,desc");

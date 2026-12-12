@@ -40,6 +40,8 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
         orders.setLockTimeout(lockTimeoutMs + "ms");
         Order order = orders.findOwnedForUpdate(ownerId, orderId).orElse(null);
         if (!validator.canComplete(order, ownerId)) return;
+        // An open cancellation request pauses fulfillment until an admin decides.
+        if (orders.hasOpenCancellationRequest(orderId)) throw new com.example.demo.order.exception.OrderConflictException();
         Instant event = clock.instant().truncatedTo(ChronoUnit.MICROS);
         validator.validateTime(order, event);
         if (order.isInventoryManaged()) {

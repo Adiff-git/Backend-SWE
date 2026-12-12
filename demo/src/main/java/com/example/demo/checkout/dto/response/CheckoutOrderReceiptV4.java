@@ -7,7 +7,7 @@ import lombok.Getter;
 
 @Getter
 @EqualsAndHashCode(callSuper = true)
-public final class CheckoutOrderReceiptV4 extends CheckoutOrderReceiptV2 {
+public class CheckoutOrderReceiptV4 extends CheckoutOrderReceiptV2 {
     private final SellingPrice shippingFee;
     private final Long paymentMethodId;
     private final String note;

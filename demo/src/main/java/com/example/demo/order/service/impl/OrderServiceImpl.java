@@ -34,6 +34,8 @@ public class OrderServiceImpl implements OrderService {
     private final Clock clock;
     private final com.example.demo.order.repository.OrderItemRepository items;
     private final com.example.demo.inventory.service.InventoryService inventory;
+    private final com.example.demo.points.service.PointWalletService wallet;
+    private final com.example.demo.order.repository.OrderCancellationRequestRepository cancellations;
     @Value("${order.lock-timeout-ms:5000}")
     private long lockTimeoutMs = 5000;
 
@@ -48,7 +50,11 @@ public class OrderServiceImpl implements OrderService {
 
     @Override public OrderDetailResponse getOrder(Long owner, Long id) {
         OrderReadSeed.Detail seed = reads.getOrderSeed(owner,id);
-        return converter.toDetail(seed,imageUrls(seed.getItems()));
+        OrderDetailResponse detail = converter.toDetail(seed,imageUrls(seed.getItems()));
+        if (cancellations.paymentCode(id).filter("VNPAY"::equals).isEmpty()) return detail;
+        // A paid order shows its latest cancellation request and, once refunded, the credited amount.
+        var request = cancellations.findLatest(id).map(com.example.demo.order.dto.response.CancellationRequestResponse::withoutAdmin).orElse(null);
+        return detail.withCancellation(request, request == null ? null : request.creditedVnd());
     }
 
     @Override @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
@@ -57,6 +63,8 @@ public class OrderServiceImpl implements OrderService {
         orders.setLockTimeout(lockTimeoutMs + "ms");
         Order order = orders.findOwnedForUpdate(owner,id).orElse(null);
         if (!validator.canCancel(order,owner)) return;
+        // A paid order is cancelled only through an admin-approved request, which refunds to points.
+        if ("VNPAY".equals(orders.paymentCode(id))) throw new com.example.demo.order.exception.OrderConflictException();
         Instant at = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         validator.validateTime(order,at);
         if (order.isInventoryManaged()) {
@@ -65,6 +73,9 @@ public class OrderServiceImpl implements OrderService {
                     seed.getItems().stream().map(item -> new com.example.demo.inventory.dto.request.ReservationLine(item.getId(), item.getVariantId(), item.getQuantity())).toList()));
         }
         order.cancel(at,request.getReason());
+        // The order lock is held, so the user row (the last lock) is taken after it. Points used come straight back.
+        long points = java.util.Objects.requireNonNullElse(orders.pointsUsed(order.getId()), 0L);
+        if (points > 0) wallet.refundOrder(order.getCustomerId(), points, order.getId(), null);
     }
 
     private Map<UUID,String> imageUrls(List<OrderReadSeed.Item> items) {

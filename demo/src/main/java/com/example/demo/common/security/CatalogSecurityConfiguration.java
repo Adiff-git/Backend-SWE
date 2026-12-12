@@ -17,10 +17,10 @@ public class CatalogSecurityConfiguration {
 			CatalogSecurityProblemHandler problemHandler,
             com.example.demo.auth.security.CurrentStateJwtConverter converter) throws Exception {
 		http
-			.securityMatcher("/s/{shortCode}", "/api/categories", "/api/products", "/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/customers", "/api/admin/customers/**", "/api/admin/sales", "/api/admin/sales/**", "/api/admin/vouchers", "/api/admin/vouchers/**")
+			.securityMatcher("/s/{shortCode}", "/api/categories", "/api/products", "/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/order-cancellation-requests", "/api/admin/order-cancellation-requests/**", "/api/admin/customers", "/api/admin/customers/**", "/api/admin/users/**", "/api/admin/sales", "/api/admin/sales/**", "/api/admin/vouchers", "/api/admin/vouchers/**")
 			.cors(org.springframework.security.config.Customizer.withDefaults())
 			// The planned catalog API uses Bearer credentials, not cookie authentication.
-			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/customers", "/api/admin/customers/**", "/api/admin/vouchers", "/api/admin/vouchers/**"))
+			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/order-cancellation-requests", "/api/admin/order-cancellation-requests/**", "/api/admin/customers", "/api/admin/customers/**", "/api/admin/users/**", "/api/admin/vouchers", "/api/admin/vouchers/**"))
 			.authorizeHttpRequests(authorize -> authorize
                 .requestMatchers(HttpMethod.GET, "/api/admin/inventory/variants",
                         "/api/admin/inventory/variants/{id}", "/api/admin/inventory/variants/{id}/history")
@@ -31,6 +31,10 @@ public class CatalogSecurityConfiguration {
                 .requestMatchers(HttpMethod.GET, "/api/admin/orders", "/api/admin/orders/{orderId}",
                         "/api/admin/customers", "/api/admin/customers/{customerId}", "/api/admin/sales/overview")
                     .access((authentication, context) -> administrator(authentication.get()))
+                .requestMatchers(HttpMethod.GET, "/api/admin/order-cancellation-requests", "/api/admin/order-cancellation-requests/{id}")
+                    .access((authentication, context) -> administrator(authentication.get()))
+                .requestMatchers(HttpMethod.POST, "/api/admin/order-cancellation-requests/{id}/approve", "/api/admin/order-cancellation-requests/{id}/reject")
+                    .access((authentication, context) -> administrator(authentication.get()))
                 .requestMatchers(HttpMethod.PATCH, "/api/admin/orders/{orderId}/status", "/api/admin/customers/{customerId}/status")
                     .access((authentication, context) -> administrator(authentication.get()))
                 .requestMatchers(HttpMethod.GET, "/api/admin/vouchers", "/api/admin/vouchers/{id}")
@@ -38,6 +42,8 @@ public class CatalogSecurityConfiguration {
                 .requestMatchers(HttpMethod.POST, "/api/admin/vouchers", "/api/admin/vouchers/{id}/grants")
                     .access((authentication, context) -> administrator(authentication.get()))
                 .requestMatchers(HttpMethod.PATCH, "/api/admin/vouchers/{id}", "/api/admin/vouchers/{id}/status")
+                    .access((authentication, context) -> administrator(authentication.get()))
+                .requestMatchers("/api/admin/users/**")
                     .access((authentication, context) -> administrator(authentication.get()))
                 .requestMatchers("/api/admin/catalog", "/api/admin/catalog/**")
                     .access((authentication, context) -> administrator(authentication.get()))

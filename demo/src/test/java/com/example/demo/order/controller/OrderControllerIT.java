@@ -79,7 +79,7 @@ class OrderControllerIT {
             OrderFixtures.corpus(entities,owner,125);
             OrderFixtures.corpus(entities,OrderFixtures.customer(entities).getId(),25);
         });
-        jdbc.update("UPDATE orders SET payable_total=id%7,placed_at=placed_at-(id%3)*INTERVAL '1 second'");
+        jdbc.update("UPDATE orders SET payable_total=id%7,cash_payable_vnd=id%7,placed_at=placed_at-(id%3)*INTERVAL '1 second'");
         for (String filter : List.of("", "PENDING","CONFIRMED","SHIPPING","COMPLETED","CANCELLED","FAILED")) {
             for (String sort : List.of("placedAt,asc","placedAt,desc","payableTotal,asc","payableTotal,desc")) {
                 String column = sort.startsWith("placedAt") ? "placed_at" : "payable_total";

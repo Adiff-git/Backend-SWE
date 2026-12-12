@@ -30,7 +30,10 @@ class OrderMigrationIT {
             Flyway migration = Flyway.configure().dataSource(source).load();
             migration.migrate();
             migration.validate();
-            assertThat(jdbc.queryForMap("SELECT * FROM users WHERE id=?", owner)).isEqualTo(original);
+            Map<String, Object> migrated = new java.util.HashMap<>(jdbc.queryForMap("SELECT * FROM users WHERE id=?", owner));
+            // The points wallet adds a balance that starts at zero. Every earlier column is unchanged.
+            assertThat(migrated.remove("points")).isEqualTo(0L);
+            assertThat(migrated).isEqualTo(original);
             assertThat(jdbc.queryForList("SELECT * FROM user_roles ORDER BY user_id,role_id")).isEqualTo(rolesBefore);
             assertThat(jdbc.queryForList("SELECT id,user_id FROM carts ORDER BY id")).isEqualTo(cartsBefore);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_roles ur JOIN role_permissions rp ON ur.role_id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=? AND p.name='MANAGE_ORDER'",Long.class,owner)).isEqualTo(1);

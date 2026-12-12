@@ -28,10 +28,10 @@ class CheckoutMigrationIT {
             jdbc.update("INSERT INTO carts(user_id) VALUES (?)", owner);
             CheckoutFixtures.HistoricalOrder historical = tx.execute(s -> CheckoutFixtures.preInventoryOrder(jdbc, owner));
             List<?> originalCart = jdbc.queryForList("SELECT id,user_id FROM carts");
-            List<?> originalOrder = jdbc.queryForList("SELECT to_jsonb(o)-ARRAY['inventory_managed','voucher_discount','voucher_snapshot','shipping_fee','payment_method_id','customer_note'] AS historical FROM orders o");
+            List<?> originalOrder = jdbc.queryForList("SELECT to_jsonb(o)-ARRAY['inventory_managed','voucher_discount','voucher_snapshot','shipping_fee','payment_method_id','customer_note','points_used_vnd','cash_payable_vnd'] AS historical FROM orders o");
             Flyway.configure().dataSource(source).load().migrate();
             assertThat(jdbc.queryForList("SELECT id,user_id FROM carts")).isEqualTo(originalCart);
-            assertThat(jdbc.queryForList("SELECT to_jsonb(o)-ARRAY['inventory_managed','voucher_discount','voucher_snapshot','shipping_fee','payment_method_id','customer_note'] AS historical FROM orders o")).isEqualTo(originalOrder);
+            assertThat(jdbc.queryForList("SELECT to_jsonb(o)-ARRAY['inventory_managed','voucher_discount','voucher_snapshot','shipping_fee','payment_method_id','customer_note','points_used_vnd','cash_payable_vnd'] AS historical FROM orders o")).isEqualTo(originalOrder);
             assertThat(jdbc.queryForObject("SELECT original_unit_price_snapshot FROM order_items WHERE id=?",java.math.BigDecimal.class,historical.itemId())).isNull();
             assertThatThrownBy(() -> jdbc.update("UPDATE order_items SET original_unit_price_snapshot=100 WHERE id=?",historical.itemId()))
                     .hasStackTraceContaining("immutable");

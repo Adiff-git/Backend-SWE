@@ -59,6 +59,9 @@ public class Order {
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(updatable=false,columnDefinition="JSONB")
     private String voucherSnapshot;
+    /** Read only here. Checkout writes both through native SQL, and the database fills the cash for other writers. */
+    @Column(insertable = false, updatable = false) private Long pointsUsedVnd;
+    @Column(insertable = false, updatable = false, columnDefinition = "NUMERIC") private BigDecimal cashPayableVnd;
     private Instant cancelledAt;
     private Instant completedAt;
     @Column(columnDefinition = "TEXT")

@@ -32,6 +32,21 @@ public final class OrderReadSeed {
         BigDecimal shippingFee;
         Long paymentMethodId;
         String note;
+        Long pointsUsedVnd;
+        public Header(Long id, String number, Instant placed, OrderStatus status, BigDecimal payable, BigDecimal merchandise,
+                String name, String phone, String address, Instant cancelled, Instant completed, String reason, BigDecimal discount,
+                com.example.demo.voucher.dto.response.VoucherSnapshot snapshot, String json, BigDecimal shippingFee,
+                Long paymentMethodId, String note) {
+            this(id, number, placed, status, payable, merchandise, name, phone, address, cancelled, completed, reason,
+                    discount, snapshot, json, shippingFee, paymentMethodId, note, 0L);
+        }
+        /** The shape the read queries select: the stored voucher snapshot arrives as JSON text. */
+        public Header(Long id, String number, Instant placed, OrderStatus status, BigDecimal payable, BigDecimal merchandise,
+                String name, String phone, String address, Instant cancelled, Instant completed, String reason, BigDecimal discount,
+                String json, BigDecimal shippingFee, Long paymentMethodId, String note, Long pointsUsedVnd) {
+            this(id, number, placed, status, payable, merchandise, name, phone, address, cancelled, completed, reason,
+                    discount, null, json, shippingFee, paymentMethodId, note, pointsUsedVnd);
+        }
         public Header(Long id,String number,Instant placed,OrderStatus status,BigDecimal payable,BigDecimal merchandise,
                 String name,String phone,String address,Instant cancelled,Instant completed,String reason,BigDecimal discount,
                 com.example.demo.voucher.dto.response.VoucherSnapshot snapshot) {

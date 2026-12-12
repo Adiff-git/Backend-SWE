@@ -7,6 +7,7 @@ import java.util.List;
 import lombok.Value;
 
 @Value
+@lombok.AllArgsConstructor
 public class OrderDetailResponse {
     Long id;
     String orderNumber;
@@ -26,4 +27,25 @@ public class OrderDetailResponse {
     SellingPrice shippingFee;
     Long paymentMethodId;
     String note;
+    long pointsUsedVnd;
+    long cashPayableVnd;
+    /** The latest cancellation request of a paid order, and the amount credited to points once it is refunded. */
+    CancellationRequestResponse cancellationRequest;
+    Long creditedVnd;
+
+    public OrderDetailResponse(Long id, String orderNumber, Instant placedAt, OrderStatus status, String recipientNameSnapshot,
+            String recipientPhoneSnapshot, String deliveryAddressSnapshot, List<OrderItemResponse> items, SellingPrice merchandiseTotal,
+            SellingPrice payableTotal, Instant cancelledAt, Instant completedAt, String cancellationReason, SellingPrice voucherDiscount,
+            com.example.demo.voucher.dto.response.VoucherSnapshot voucher, SellingPrice shippingFee, Long paymentMethodId, String note,
+            long pointsUsedVnd, long cashPayableVnd) {
+        this(id, orderNumber, placedAt, status, recipientNameSnapshot, recipientPhoneSnapshot, deliveryAddressSnapshot, items,
+                merchandiseTotal, payableTotal, cancelledAt, completedAt, cancellationReason, voucherDiscount, voucher, shippingFee,
+                paymentMethodId, note, pointsUsedVnd, cashPayableVnd, null, null);
+    }
+
+    public OrderDetailResponse withCancellation(CancellationRequestResponse request, Long creditedVnd) {
+        return new OrderDetailResponse(id, orderNumber, placedAt, status, recipientNameSnapshot, recipientPhoneSnapshot,
+                deliveryAddressSnapshot, items, merchandiseTotal, payableTotal, cancelledAt, completedAt, cancellationReason,
+                voucherDiscount, voucher, shippingFee, paymentMethodId, note, pointsUsedVnd, cashPayableVnd, request, creditedVnd);
+    }
 }

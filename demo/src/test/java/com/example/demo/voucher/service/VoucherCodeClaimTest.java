@@ -34,7 +34,7 @@ class VoucherCodeClaimTest {
     private final AdminVoucherRepository issuer = mock(AdminVoucherRepository.class);
     private final Instant now = Instant.parse("2026-12-09T12:00:00Z");
     private final VoucherServiceImpl service = new VoucherServiceImpl(definitions, grants, usages,
-            new VoucherValidator(), new VoucherCalculator(), new VoucherConverter(), Clock.systemUTC(), issuer);
+            new VoucherValidator(), new VoucherCalculator(), new VoucherConverter(), Clock.systemUTC(), issuer, org.mockito.Mockito.mock(com.example.demo.voucher.repository.VoucherHoldRepository.class));
 
     @Test void claimByCode_shouldNormalizeCodeAndGrantClaimableActiveVoucher() {
         definition(true, true, null, null, null, 0);

@@ -34,11 +34,11 @@ public class CheckoutValidator {
 
     public void matching(CheckoutReceipt receipt, CheckoutRequest request) {
         int version = receipt.getReceiptVersion();
-        if (version < 1 || version > 4 || receipt.getResponseStatus() != 201)
+        if (version < 1 || version > 5 || receipt.getResponseStatus() != 201)
             throw new IllegalStateException("Unsupported stored checkout receipt");
         if (!request.getAddressId().equals(receipt.getRequestAddressId())) throw new CheckoutKeyConflictException();
         if (version < 4) {
-            if (request.getPaymentMethodId() != PaymentMethodCatalog.COD_ID || request.getNote() != null
+            if (request.getPaymentMethodId() != PaymentMethodCatalog.COD_ID || request.getNote() != null || pointsRequested(request) != 0
                     || !fingerprint(request.getAddressId()).equals(receipt.getRequestFingerprint()))
                 throw new CheckoutKeyConflictException();
         } else if (!fingerprint(request).equals(receipt.getRequestFingerprint())) {
@@ -46,12 +46,40 @@ public class CheckoutValidator {
         }
     }
 
+    /** A registry claim without a receipt must have been made for exactly this request. */
+    public void matching(com.example.demo.checkout.repository.CheckoutRequestRepository.Claim claim, CheckoutRequest request) {
+        if (claim.fingerprintVersion() < 4 || !fingerprint(request).equals(claim.fingerprint())
+                || claim.paymentMethodId() != request.getPaymentMethodId()) throw new CheckoutKeyConflictException();
+    }
+
+    /** The requested points normalized to a plain value: omitted, null and zero all mean none. */
+    private static java.math.BigDecimal normalizedPoints(CheckoutRequest request) {
+        java.math.BigDecimal value = request.getPointsToUse();
+        return value == null || value.signum() == 0 ? java.math.BigDecimal.ZERO : value.stripTrailingZeros();
+    }
+
+    private static int pointsRequested(CheckoutRequest request) { return normalizedPoints(request).signum() == 0 ? 0 : 1; }
+
+    /**
+     * Points to pay with, within the payable total. Negative, fractional or too-large values are {@code POINTS_INVALID}.
+     * Whether the buyer has that many is checked by the wallet in the same transaction.
+     */
+    public long points(CheckoutRequest request, java.math.BigInteger payable) {
+        java.math.BigDecimal value = normalizedPoints(request);
+        if (value.signum() < 0 || value.scale() > 0 || value.toBigInteger().compareTo(payable) > 0)
+            throw new com.example.demo.points.exception.PointsInvalidException();
+        return value.longValueExact();
+    }
+
     public long fenceKey(Long owner, String key) { return ByteBuffer.wrap(digest("checkout:v1:"+owner+":"+key)).getLong(); }
     public String fingerprint(Long address) { return HexFormat.of().formatHex(digest("checkout:v1:addressId="+address)); }
 
     public String fingerprint(CheckoutRequest request) {
-        return HexFormat.of().formatHex(digest("checkout:v2:" + request.getAddressId() + ":" + request.getPaymentMethodId()
-                + (request.getNote() == null ? ":null" : ":text:" + request.getNote())));
+        String base = "checkout:v2:" + request.getAddressId() + ":" + request.getPaymentMethodId()
+                + (request.getNote() == null ? ":null" : ":text:" + request.getNote());
+        // Without points the fingerprint is the one stored before points existed.
+        String points = normalizedPoints(request).signum() == 0 ? "" : ":points:" + normalizedPoints(request).toPlainString();
+        return HexFormat.of().formatHex(digest(points.isEmpty() ? base : base.replace("checkout:v2:", "checkout:v3:") + points));
     }
 
     private byte[] digest(String value) {

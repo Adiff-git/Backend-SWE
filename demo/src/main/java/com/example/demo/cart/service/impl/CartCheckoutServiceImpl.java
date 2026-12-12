@@ -37,6 +37,14 @@ public class CartCheckoutServiceImpl implements CartCheckoutService {
             if (items.deleteCheckoutRows(owner,seed.getCartId(),batch) != batch.size()) throw new CartConflictException();
         }
     }
+    @Override public void consumeBoughtItems(Long owner, java.util.Map<Long, Integer> quantities) {
+        quantities.entrySet().stream().sorted(java.util.Map.Entry.comparingByKey())
+                .forEach(e -> items.deleteBought(owner, e.getKey(), e.getValue()));
+    }
+    @Override public void clearVoucherIfSelected(Long owner, Long entitlementId) { carts.clearVoucherIfSelected(owner, entitlementId); }
+    @Override public boolean anyLineHeld(List<Long> cartItemIds) {
+        return !cartItemIds.isEmpty() && items.countActiveHolds(cartItemIds) > 0;
+    }
     @Override public void clearCheckoutVoucher(Long owner, CheckoutCartSeed seed) {
         validator.owner(owner);
         if (!owner.equals(seed.getOwnerId()) || seed.getSelectedEntitlementId()==null

@@ -25,6 +25,7 @@ public class VoucherServiceImpl implements VoucherService {
     private final VoucherConverter converter;
     private final Clock clock;
     private final com.example.demo.voucher.repository.AdminVoucherRepository issuer;
+    private final com.example.demo.voucher.repository.VoucherHoldRepository holds;
     private static final java.util.regex.Pattern CODE = java.util.regex.Pattern.compile("[A-Z0-9_-]{1,64}");
     @Override @Transactional(readOnly=true, isolation=Isolation.READ_COMMITTED)
     public VoucherPreview getPreview(Long owner, Long grant, BigInteger base, Instant event) {
@@ -59,8 +60,10 @@ public class VoucherServiceImpl implements VoucherService {
         var locked = grants.lockOwned(owner, grant).orElseThrow(() -> new com.example.demo.voucher.exception.CheckoutVoucherNotApplicableException("VOUCHER_UNAVAILABLE"));
         if (!discovered.getVoucherId().equals(locked.getVoucherId())) throw new com.example.demo.voucher.exception.VoucherConflictException();
         Instant event=eventSource.get();
-        String reason = validator.eligibilityReason(true, locked.getState(), definition.getEnabled(), definition.getValidFrom(), definition.getValidUntil(),
-            definition.getRedeemedCount(), definition.getGlobalUsageLimit(), usage.getRedeemedCount(), definition.getPerCustomerUsageLimit(), base, definition.getMinimumSubtotal().toBigIntegerExact(), event);
+        // Capacity and the entitlement held by a payable VNPAY checkout count as used until that checkout resolves.
+        String reason = holds.heldEntitlement(grant) > 0 ? "ENTITLEMENT_UNAVAILABLE" : validator.eligibilityReason(true, locked.getState(), definition.getEnabled(), definition.getValidFrom(), definition.getValidUntil(),
+            definition.getRedeemedCount() + holds.heldGlobal(definition.getId()), definition.getGlobalUsageLimit(),
+            usage.getRedeemedCount() + holds.heldCustomer(definition.getId(), owner), definition.getPerCustomerUsageLimit(), base, definition.getMinimumSubtotal().toBigIntegerExact(), event);
         if (reason != null) throw new com.example.demo.voucher.exception.CheckoutVoucherNotApplicableException(reason);
         if (locked.getGrantedAt()!=null && event.isBefore(locked.getGrantedAt())) throw new com.example.demo.voucher.exception.VoucherConflictException();
         BigInteger discount = calculator.calculate(base, definition.getDiscountType(), definition.getDiscountValue(), definition.getMaximumDiscount()==null ? null : definition.getMaximumDiscount().toBigIntegerExact());

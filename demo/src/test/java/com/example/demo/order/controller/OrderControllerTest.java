@@ -60,6 +60,14 @@ class OrderControllerTest {
     }
     @Autowired MockMvc mvc;
     @MockitoBean OrderService service;
+    @MockitoBean com.example.demo.order.service.OrderCancellationService cancellations;
+    @org.junit.jupiter.api.BeforeEach void routeCancellationToCod() {
+        org.mockito.Mockito.when(cancellations.cancelOrRequest(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+            service.cancelOrder(call.getArgument(0), call.getArgument(1), call.getArgument(2));
+            return new com.example.demo.order.service.OrderCancellationService.Outcome(
+                    com.example.demo.order.service.OrderCancellationService.Outcome.Kind.CANCELLED, null);
+        });
+    }
     @MockitoBean UserService users;
     @MockitoBean AuthSessionService sessions;
     @MockitoBean CurrentUserIdProvider identity;
