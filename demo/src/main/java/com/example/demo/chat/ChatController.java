@@ -54,6 +54,6 @@ public class ChatController {
     return ResponseEntity.ok()
         .header("Cache-Control", "no-store")
         .header(REQUEST_ID_HEADER, requestId)
-        .body(service.chat(requestId, request));
+        .body(service.chat(requestId, request, http.getHeader("Authorization")));
   }
 }
