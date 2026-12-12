@@ -85,7 +85,7 @@ class VnpayCheckoutFlowIT extends CheckoutIntegrationSupport {
         assertThat(order.get("total")).isEqualTo(PAYABLE);
         Instant placed = ((Timestamp) order.get("placed_at")).toInstant();
         Instant paidAt = jdbc.queryForObject("SELECT paid_at FROM checkout_payment_sessions WHERE id=?", Timestamp.class, session).toInstant();
-        assertThat(paidAt).isEqualTo(paid.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+        assertThat(paidAt).isEqualTo(paid);
         assertThat(quoted).isBefore(paidAt);
         assertThat(placed).isAfter(paidAt); // placement happens when the order is created, after payment
         Instant pricedAt = jdbc.queryForObject("SELECT min(pricing_instant_snapshot) FROM order_items", Timestamp.class).toInstant();
