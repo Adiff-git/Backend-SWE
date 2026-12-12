@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class OrderController {
     private final CurrentUserIdProvider identity;
     private final OrderService service;
+    private final com.example.demo.order.service.OrderCancellationService cancellations;
     private final OrderRequestReader reader;
 
     @GetMapping
@@ -35,9 +36,15 @@ public class OrderController {
     }
 
     @PostMapping("/{orderId}/cancel")
-    public ResponseEntity<Void> cancelOrder(@PathVariable String orderId, HttpServletRequest request) throws HttpMediaTypeNotSupportedException {
+    public ResponseEntity<?> cancelOrder(@PathVariable String orderId, HttpServletRequest request) throws HttpMediaTypeNotSupportedException {
         Long id = reader.readId(orderId);
-        service.cancelOrder(identity.getCurrentUserId(),id,reader.readCancellation(request));
-        return ResponseEntity.noContent().header("Cache-Control","private, no-store").build();
+        var outcome = cancellations.cancelOrRequest(identity.getCurrentUserId(),id,reader.readCancellation(request));
+        int status = switch (outcome.kind()) {
+            case CANCELLED -> 204;
+            case REQUESTED -> 202;
+            case REFUNDED -> 200;
+        };
+        var response = ResponseEntity.status(status).header("Cache-Control","private, no-store");
+        return outcome.request() == null ? response.build() : response.body(outcome.request());
     }
 }

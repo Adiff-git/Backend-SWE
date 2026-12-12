@@ -29,6 +29,7 @@ public class CheckoutController {
     private final CheckoutRequestReader reader;
     private final CheckoutService service;
     private final PaymentMethodCatalog paymentMethods;
+    private final com.example.demo.checkout.payment.service.CheckoutPaymentService payments;
 
     @GetMapping("/api/me/payment-methods")
     public ResponseEntity<List<PaymentMethodCatalog.PaymentMethod>> paymentMethods() {
@@ -56,10 +57,18 @@ public class CheckoutController {
     @ApiResponse(responseCode = "415", description = "Unsupported request media type.")
     @ApiResponse(responseCode = "422", description = "No eligible items or checkout amount limit exceeded.")
     @PostMapping("/api/me/cart/checkout")
-    public ResponseEntity<CheckoutReceiptResponse> checkout(HttpServletRequest request) throws HttpMediaTypeNotSupportedException {
+    public ResponseEntity<?> checkout(HttpServletRequest request) throws HttpMediaTypeNotSupportedException {
         String key = reader.readKey(request);
-        CheckoutReceiptResponse receipt = service.checkout(identity.getCurrentUserId(),key,reader.readRequest(request));
-        return ResponseEntity.created(URI.create("/api/me/orders/"+receipt.getOrder().getId()))
-                .header("Cache-Control","private, no-store").body(receipt);
+        var outcome = service.place(identity.getCurrentUserId(),key,reader.readRequest(request));
+        if (outcome.receipt() != null) {
+            CheckoutReceiptResponse receipt = outcome.receipt();
+            return ResponseEntity.created(URI.create("/api/me/orders/"+receipt.getOrder().getId()))
+                    .header("Cache-Control","private, no-store").body(receipt);
+        }
+        var session = com.example.demo.checkout.payment.controller.PaymentSessionResponse.of(outcome.session(),
+                outcome.session().orderId() == null ? null : payments.receiptOf(identity.getCurrentUserId(), outcome.session().paymentId()).orElse(null));
+        return ResponseEntity.status(session.processing() ? 202 : 200)
+                .location(URI.create("/api/me/checkout/payments/"+session.paymentId()))
+                .header("Cache-Control","private, no-store").body(session);
     }
 }

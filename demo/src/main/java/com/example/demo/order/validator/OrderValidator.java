@@ -29,7 +29,7 @@ public class OrderValidator {
             if (pricing == null || pricing.getOriginalPrice() == null || pricing.getDirectUnitDiscount() == null
                     || pricing.getEffectivePrice() == null || pricing.getOriginalPrice().getAmount()==null
                     || pricing.getEffectivePrice().getAmount()==null || pricing.getDirectUnitDiscount().getAmount()==null
-                    || !command.getPlacedAt().equals(pricing.getPricedAt())
+                    || pricing.getPricedAt() == null || pricing.getPricedAt().isAfter(command.getPlacedAt())
                     || !"VND".equals(pricing.getOriginalPrice().getCurrency()) || !"VND".equals(pricing.getEffectivePrice().getCurrency())
                     || !"VND".equals(pricing.getDirectUnitDiscount().getCurrency())
                     || !item.getUnitPrice().equals(pricing.getEffectivePrice().getAmount())
@@ -50,6 +50,8 @@ public class OrderValidator {
                 || command.getShippingFee()==null || command.getShippingFee().signum()<0
                 || !sum.subtract(command.getVoucherDiscount()).add(command.getShippingFee()).equals(command.getPayableTotal())
                 || (command.getVoucherSnapshot()==null && command.getVoucherDiscount().signum()!=0)) throw new InvalidOrderRequestException();
+        if (command.getPointsUsedVnd() < 0 || command.getPayableTotal().compareTo(java.math.BigInteger.valueOf(command.getPointsUsedVnd())) < 0)
+            throw new InvalidOrderRequestException();
         var snapshot=command.getVoucherSnapshot();
         if(snapshot!=null && (snapshot.getWalletEntitlementId()==null || snapshot.getWalletEntitlementId()<=0
                 || snapshot.getVoucherId()==null || snapshot.getVoucherId()<=0 || blank(snapshot.getCode()) || blank(snapshot.getTitle())

@@ -347,8 +347,9 @@ def review_package(root: Path) -> dict:
 
 def migration_contract(directory: Path) -> dict:
     files=sorted(directory.glob('V*__*.sql'),key=lambda p:int(p.name.split('__')[0][1:]))
-    require([int(p.name.split('__')[0][1:]) for p in files] == list(range(1, 41)),
-            'MIGRATION_INCOMPATIBLE', 'Expected exactly the V1–V40 migration set')
+    # V43 is intentionally unused; V42 (store settings) and V44+ (checkout, points) landed from separate branches.
+    require([int(p.name.split('__')[0][1:]) for p in files] == [*range(1, 43), *range(44, 50)],
+            'MIGRATION_INCOMPATIBLE', 'Expected exactly the V1–V42 and V44–V49 migration set')
     history=[]
     for path in files:
         checksum=0
@@ -362,7 +363,8 @@ def migration_contract(directory: Path) -> dict:
     return {'migration_history':history,'migration_fingerprint':{'files':{p.name:digest_file(p) for p in files},'history':history},
             'baseline_records':{
                 'catalog_taxonomy_state':[{'id':1,'version':0}],
-                'payment_methods':[{'id':1,'code':'COD','name':'Thanh toán khi nhận hàng','active':True}],
+                'payment_methods':[{'id':1,'code':'COD','name':'Thanh toán khi nhận hàng','active':True},
+                                   {'id':2,'code':'VNPAY','name':'VNPAY','active':False}],
                 'roles':[{'name':'USER'}],
                 'permissions':[{'name':p} for p in permissions],
                 'role_permissions':[{'role':'USER','permission':p} for p in permissions],

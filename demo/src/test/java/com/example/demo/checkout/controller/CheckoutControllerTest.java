@@ -45,8 +45,14 @@ class CheckoutControllerTest {
     @MockitoBean UserService users;
     @MockitoBean AuthSessionService sessions;
     @MockitoBean CurrentUserIdProvider identity;
+    @MockitoBean com.example.demo.checkout.payment.service.CheckoutPaymentService payments;
 
-    @BeforeEach void prepare() { when(identity.getCurrentUserId()).thenReturn(1L); }
+    @BeforeEach void prepare() {
+        when(identity.getCurrentUserId()).thenReturn(1L);
+        // The controller places through the outcome API. These tests stub the COD receipt method.
+        when(service.place(any(), any(), any())).thenAnswer(call -> com.example.demo.checkout.dto.response.CheckoutOutcome.ofReceipt(
+                service.checkout(call.getArgument(0), call.getArgument(1), call.getArgument(2))));
+    }
 
     @ParameterizedTest @ValueSource(strings = {"INVENTORY_UNAVAILABLE", "INSUFFICIENT_STOCK"})
     void checkout_shouldExposeSafeStockSkipsForPartialAndAllUnavailableOutcomes(String code) throws Exception {

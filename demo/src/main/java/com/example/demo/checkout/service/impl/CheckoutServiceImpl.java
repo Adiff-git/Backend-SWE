@@ -8,6 +8,7 @@ import com.example.demo.checkout.calculator.CheckoutCalculator;
 import com.example.demo.checkout.converter.CheckoutConverter;
 import com.example.demo.checkout.dto.request.CheckoutRequest;
 import com.example.demo.checkout.dto.response.CheckoutCalculation;
+import com.example.demo.checkout.dto.response.CheckoutOutcome;
 import com.example.demo.checkout.dto.response.CheckoutReceiptResponse;
 import com.example.demo.checkout.dto.response.SkippedCheckoutItem;
 import com.example.demo.checkout.entity.CheckoutReceipt;
@@ -16,7 +17,10 @@ import com.example.demo.checkout.exception.InvalidCheckoutRequestException;
 import com.example.demo.checkout.payment.PaymentMethodCatalog;
 import com.example.demo.checkout.exception.NoEligibleCheckoutItemsException;
 import com.example.demo.checkout.repository.CheckoutReceiptRepository;
+import com.example.demo.checkout.repository.CheckoutRequestRepository;
+import com.example.demo.checkout.payment.service.CheckoutPaymentService;
 import com.example.demo.checkout.service.CheckoutService;
+import com.example.demo.checkout.exception.CheckoutCartHeldException;
 import com.example.demo.checkout.validator.CheckoutValidator;
 import com.example.demo.common.identity.IdentityUnavailableException;
 import com.example.demo.order.dto.request.CreateOrderCommand;
@@ -47,6 +51,8 @@ public class CheckoutServiceImpl implements CheckoutService {
     private static final String OPERATION = "CHECKOUT";
     private static final BigInteger SHIPPING_FEE = BigInteger.valueOf(30_000);
     private final CheckoutReceiptRepository receipts;
+    private final CheckoutRequestRepository requests;
+    private final CheckoutPaymentService payments;
     private final UserService users;
     private final AddressService addresses;
     private final CartCheckoutService carts;
@@ -59,21 +65,31 @@ public class CheckoutServiceImpl implements CheckoutService {
     private final Clock clock;
     private final com.example.demo.voucher.service.VoucherService vouchers;
     private final PaymentMethodCatalog paymentMethods;
+    private final tools.jackson.databind.json.JsonMapper snapshotJson = tools.jackson.databind.json.JsonMapper.builder().build();
+    private final com.example.demo.checkout.payment.VnpayClient vnpay;
+    private final com.example.demo.points.service.PointWalletService wallet;
     @Value("${checkout.lock-timeout-ms:5000}") private long lockTimeoutMs = 5000;
 
     @PostConstruct void validateConfiguration() {
         if (lockTimeoutMs <= 0) throw new IllegalArgumentException("Checkout lock timeout must be positive");
     }
 
+    /** The COD-only form. It needs its own transaction because the interface default would bypass the proxy. */
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public CheckoutReceiptResponse checkout(Long owner, String key, CheckoutRequest request) {
+        return CheckoutService.super.checkout(owner, key, request);
+    }
+
+    @Override
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public CheckoutOutcome place(Long owner, String key, CheckoutRequest request) {
         validator.request(owner,key,request);
-        CheckoutReceipt existing = lookup(owner,key);
-        if (existing != null) return replay(existing,request);
+        CheckoutOutcome replayed = resolveExisting(owner,key,request);
+        if (replayed != null) return replayed;
         boolean acquired = receipts.tryFence(validator.fenceKey(owner,key));
-        existing = lookup(owner,key); // New READ_COMMITTED statement on both acquired and busy branches.
-        if (existing != null) return replay(existing,request);
+        replayed = resolveExisting(owner,key,request); // New READ_COMMITTED statement on both acquired and busy branches.
+        if (replayed != null) return replayed;
         if (!acquired) throw new CheckoutInProgressException();
 
         try {
@@ -96,6 +112,8 @@ public class CheckoutServiceImpl implements CheckoutService {
             if (reason == null) included.add(row);
             else skipped.add(new SkippedCheckoutItem(row.getId(),reason));
         }
+        // A line held by another payment session rejects the whole attempt, before any stock-based skip.
+        if (carts.anyLineHeld(included.stream().map(CheckoutCartSeed.Row::getId).toList())) throw new CheckoutCartHeldException();
         Map<UUID, com.example.demo.inventory.dto.response.InventoryAvailability> availability = inventory.lockAvailability(
                 included.stream().map(CheckoutCartSeed.Row::getVariantId).toList());
         java.util.Set<UUID> uniqueVariants = new java.util.HashSet<>();
@@ -120,9 +138,27 @@ public class CheckoutServiceImpl implements CheckoutService {
                 line.getState().getSku(),line.getState().getOptions(),line.getRow().getQuantity(),line.getUnitPrice(),line.getLineTotal(),line.getState().getPricing())).toList();
         BigInteger payable = calculation.getTotal().subtract(voucher.getDiscount()).add(SHIPPING_FEE);
         calculator.validateAmount(payable);
-        CreatedOrderSeed created = orders.createOrder(new CreateOrderCommand(owner, at, address.getRecipientName(),
+        long points = validator.points(request, payable);
+        // Claim the key before branching on the payment method. The claim commits or rolls back with the result.
+        boolean online = paymentMethods.isVnpay(request.getPaymentMethodId());
+        if (online && !vnpay.enabled()) throw new InvalidCheckoutRequestException();
+        int version = online ? 6 : points > 0 ? 5 : 4;
+        CreateOrderCommand orderCommand = new CreateOrderCommand(owner, at, address.getRecipientName(),
                 address.getRecipientPhone(), address.getDeliveryAddress(), items, calculation.getTotal(),
-                voucher.getDiscount(), payable, voucher.getSnapshot(), SHIPPING_FEE, request.getPaymentMethodId(), request.getNote()));
+                voucher.getDiscount(), payable, voucher.getSnapshot(), SHIPPING_FEE, request.getPaymentMethodId(), request.getNote(), points);
+        long claim = requests.claim(owner,key,version,validator.fingerprint(request),request.getPaymentMethodId(),points,at)
+                .orElseThrow(CheckoutInProgressException::new);
+        if (online) {
+            return CheckoutOutcome.ofSession(payments.admit(new CheckoutPaymentService.Admission(owner,claim,at,
+                    payable.longValueExact(),points,payable.longValueExact()-points,included,
+                    voucher.getSnapshot()==null ? null : voucher.getSnapshot().getWalletEntitlementId(),
+                    com.example.demo.checkout.payment.PaymentQuote.of(request.getAddressId(), orderCommand, voucher.getSnapshot()==null ? null : voucher,
+                            voucher.getSnapshot()==null ? null : snapshotJson.writeValueAsString(voucher.getSnapshot()),
+                            included.stream().map(CheckoutCartSeed.Row::getId).toList()))));
+        }
+        CreatedOrderSeed created = orders.createOrder(orderCommand);
+        // The user row is already locked by this transaction (identity check), so spending cannot overdraw.
+        if (points > 0) wallet.spendForOrder(owner, points, created.getId());
         inventory.reserveReservations(new com.example.demo.inventory.dto.request.ReservationCommand(created.getId(), at,
                 created.getItems().stream().map(item -> new com.example.demo.inventory.dto.request.ReservationLine(
                         item.getId(), item.getSnapshot().getVariantId(), item.getSnapshot().getQuantity())).toList()));
@@ -131,10 +167,26 @@ public class CheckoutServiceImpl implements CheckoutService {
         if (voucher.getSnapshot()!=null) carts.clearCheckoutVoucher(owner,seed);
         CheckoutReceiptResponse response = converter.toReceipt(created,skipped);
         String body = converter.encode(response);
-        converter.decode(body,4); // Prove durable representation is decodable before committing any outcome.
+        converter.decode(body,points > 0 ? 5 : 4); // Prove durable representation is decodable before committing any outcome.
         receipts.insertSuccess(owner,key,request.getAddressId(),validator.fingerprint(request),
-                created.getId(),"/api/me/orders/"+created.getId(),body,at);
-        return response;
+                created.getId(),points > 0 ? 5 : 4,"/api/me/orders/"+created.getId(),body,at);
+        requests.attachReceipt(claim,owner,key);
+        return CheckoutOutcome.ofReceipt(response);
+    }
+
+    /** The committed result for this key, if any: a receipt, or a claim that must match the request. */
+    private CheckoutOutcome resolveExisting(Long owner, String key, CheckoutRequest request) {
+        var claim = requests.find(owner,key).orElse(null);
+        // A claim without a receipt belongs to a payment session, even after that session created an order and receipt.
+        if (claim != null && claim.receiptId() == null) {
+            validator.matching(claim,request);
+            return CheckoutOutcome.ofSession(payments.replay(claim.id()));
+        }
+        CheckoutReceipt receipt = lookup(owner,key);
+        if (receipt != null) return CheckoutOutcome.ofReceipt(replay(receipt,request));
+        if (claim == null) return null;
+        validator.matching(claim,request);
+        throw new IllegalStateException("Checkout claim has no result");
     }
 
     private CheckoutReceipt lookup(Long owner, String key) {

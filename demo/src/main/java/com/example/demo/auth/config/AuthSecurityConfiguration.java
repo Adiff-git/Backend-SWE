@@ -101,7 +101,11 @@ public class AuthSecurityConfiguration {
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/reviews").hasAuthority("MANAGE_ORDER")
                 .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/me/orders/*/cancel").hasAuthority("MANAGE_ORDER")
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/payment-methods").hasAuthority("MANAGE_CHECKOUT")
+                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/points","/api/me/points/ledger").hasAuthority("MANAGE_CHECKOUT")
                 .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/me/cart/checkout").hasAuthority("MANAGE_CHECKOUT")
+                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/checkout/payments/*").hasAuthority("MANAGE_CHECKOUT")
+                // Provider callbacks carry no session. The signature is their only credential.
+                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/payments/vnpay/ipn","/api/payments/vnpay/return").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/me/vouchers/claims").hasAuthority("MANAGE_CART")
                 .requestMatchers(org.springframework.http.HttpMethod.PUT,"/api/me/cart/voucher").hasAuthority("MANAGE_CART")
                 .requestMatchers(org.springframework.http.HttpMethod.DELETE,"/api/me/cart/voucher").hasAuthority("MANAGE_CART")

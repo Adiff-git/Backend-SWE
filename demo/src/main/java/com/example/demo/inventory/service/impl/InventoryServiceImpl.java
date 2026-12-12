@@ -43,13 +43,16 @@ public class InventoryServiceImpl implements InventoryService {
                 .sorted(Comparator.comparing(line -> line.getOriginalVariantId().toString())).toList();
         List<UUID> ids = lines.stream().map(ReservationLine::getOriginalVariantId).toList();
         Map<UUID, InventoryBalanceRepository.BalanceRow> locked = new LinkedHashMap<>();
+        Map<UUID, Long> held = new java.util.HashMap<>();
         for (int start = 0; start < ids.size(); start += READ_BATCH_SIZE) {
-            balances.lockLiveBalances(ids.subList(start, Math.min(start + READ_BATCH_SIZE, ids.size())))
-                    .forEach(row -> locked.put(row.getOriginalVariantId(), row));
+            List<UUID> batch = ids.subList(start, Math.min(start + READ_BATCH_SIZE, ids.size()));
+            balances.lockLiveBalances(batch).forEach(row -> locked.put(row.getOriginalVariantId(), row));
+            held.putAll(heldUnits(batch));
         }
         for (ReservationLine line : lines) {
             InventoryBalanceRepository.BalanceRow row = locked.get(line.getOriginalVariantId());
-            if (row == null || validator.availableQuantity(row.getStock(), row.getReserved()) < line.getQuantity()
+            if (row == null || validator.availableQuantity(row.getStock(), row.getReserved())
+                    - held.getOrDefault(row.getOriginalVariantId(), 0L) < line.getQuantity()
                     || balances.reserveUnits(row.getId(), line.getQuantity()) != 1
                     || balances.insertReservation(command.getOrderId(), line.getOrderItemId(), row.getId(),
                             line.getOriginalVariantId(), line.getQuantity(), command.getPlacedAt()) != 1) {
@@ -93,6 +96,13 @@ public class InventoryServiceImpl implements InventoryService {
         }
     }
 
+    /** Units temporarily held by VNPAY checkouts. They count against availability like committed reservations. */
+    private Map<UUID, Long> heldUnits(Collection<UUID> liveVariantIds) {
+        Map<UUID, Long> held = new java.util.HashMap<>();
+        balances.findHeld(liveVariantIds).forEach(row -> held.put(row.getOriginalVariantId(), row.getHeld()));
+        return held;
+    }
+
     private Map<UUID, InventoryAvailability> observeAvailability(Collection<UUID> variantIds, boolean locking) {
         if (variantIds == null || variantIds.stream().anyMatch(java.util.Objects::isNull)) throw new InventoryConflictException();
         List<UUID> ids = variantIds.stream().distinct().sorted(Comparator.comparing(UUID::toString)).toList();
@@ -100,9 +110,13 @@ public class InventoryServiceImpl implements InventoryService {
         ids.forEach(id -> result.put(id, converter.toAvailability(false, 0)));
         for (int start = 0; start < ids.size(); start += READ_BATCH_SIZE) {
             List<UUID> batch = ids.subList(start, Math.min(start + READ_BATCH_SIZE, ids.size()));
-            List<InventoryBalanceRepository.BalanceRow> rows = locking ? balances.lockLiveBalances(batch) : balances.findBalances(batch);
+            List<InventoryBalanceRepository.BalanceRow> rows = locking ? balances.lockLiveBalances(batch) : new java.util.ArrayList<>(balances.findBalances(batch));
+            // The locking path reads holds after the row locks. Browsing reads get them in the same single statement.
+            Map<UUID, Long> held = locking ? heldUnits(batch) : new java.util.HashMap<>();
+            if (!locking) rows.forEach(row -> held.put(row.getOriginalVariantId(), ((InventoryBalanceRepository.ReadRow) row).getHeld()));
             for (InventoryBalanceRepository.BalanceRow row : rows) {
-                long available = validator.availableQuantity(row.getStock(), row.getReserved());
+                long available = Math.max(0, validator.availableQuantity(row.getStock(), row.getReserved())
+                        - held.getOrDefault(row.getOriginalVariantId(), 0L));
                 result.put(row.getOriginalVariantId(), converter.toAvailability(true, available));
             }
         }

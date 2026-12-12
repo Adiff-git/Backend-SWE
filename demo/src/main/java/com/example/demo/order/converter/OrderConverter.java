@@ -50,8 +50,10 @@ public class OrderConverter {
         return new OrderDetailResponse(header.getId(),header.getOrderNumber(),header.getPlacedAt(),header.getStatus(),
                 header.getRecipientNameSnapshot(),header.getRecipientPhoneSnapshot(),header.getDeliveryAddressSnapshot(),rows,
                 money(header.getMerchandiseTotal()),money(header.getPayableTotal()),header.getCancelledAt(),header.getCompletedAt(),header.getCancellationReason(),money(header.getVoucherDiscount()),header.getVoucherSnapshot(),
-                money(header.getShippingFee()),header.getPaymentMethodId(),header.getNote());
+                money(header.getShippingFee()),header.getPaymentMethodId(),header.getNote(),points(header),header.getPayableTotal().longValueExact() - points(header));
     }
+
+    private static long points(OrderReadSeed.Header header) { return header.getPointsUsedVnd() == null ? 0L : header.getPointsUsedVnd(); }
 
     private SellingPrice money(BigDecimal amount) { return new SellingPrice(amount.toBigIntegerExact(),"VND"); }
 }

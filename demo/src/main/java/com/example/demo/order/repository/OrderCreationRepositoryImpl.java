@@ -20,16 +20,17 @@ public class OrderCreationRepositoryImpl implements OrderCreationRepository {
                 INSERT INTO orders(id, customer_id, order_number, placed_at, status,
                     recipient_name_snapshot, recipient_phone_snapshot, delivery_address_snapshot,
                     merchandise_total, payable_total, inventory_managed, voucher_discount, voucher_snapshot,
-                    shipping_fee, payment_method_id, customer_note)
-                VALUES (:id, :owner, :number, :at, 'PENDING', :name, :phone, :address,
-                    :total, :payable, true, :discount, CAST(:voucher AS JSONB), :shippingFee, :paymentMethod, :note)
+                    shipping_fee, payment_method_id, customer_note, points_used_vnd, cash_payable_vnd)
+                VALUES (:id, :owner, :number, :at, :status, :name, :phone, :address,
+                    :total, :payable, true, :discount, CAST(:voucher AS JSONB), :shippingFee, :paymentMethod, :note, :points, :cash)
                 """)
-                .setParameter("id",id).setParameter("owner",command.getCustomerId()).setParameter("number",number)
+                .setParameter("id",id).setParameter("status",command.getStatus()).setParameter("owner",command.getCustomerId()).setParameter("number",number)
                 .setParameter("at",command.getPlacedAt()).setParameter("name",command.getRecipientName())
                 .setParameter("phone",command.getRecipientPhone()).setParameter("address",command.getDeliveryAddress())
                 .setParameter("total",new BigDecimal(command.getMerchandiseTotal()))
                 .setParameter("payable",new BigDecimal(command.getPayableTotal())).setParameter("discount",new BigDecimal(command.getVoucherDiscount()))
                 .setParameter("shippingFee", new BigDecimal(command.getShippingFee()))
+                .setParameter("points", command.getPointsUsedVnd()).setParameter("cash", command.getPayableTotal().longValueExact() - command.getPointsUsedVnd())
                 .setParameter("paymentMethod", command.getPaymentMethodId()).setParameter("note", command.getNote())
                 .setParameter("voucher",command.getVoucherSnapshot()==null ? null : json.writeValueAsString(command.getVoucherSnapshot())).executeUpdate();
     }

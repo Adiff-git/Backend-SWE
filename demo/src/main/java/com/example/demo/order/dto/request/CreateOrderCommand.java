@@ -22,6 +22,9 @@ public class CreateOrderCommand {
     BigInteger shippingFee;
     Long paymentMethodId;
     String note;
+    long pointsUsedVnd;
+    /** {@code PENDING} for COD; {@code CONFIRMED} for an order created from a verified VNPAY capture. */
+    String status;
 
     public CreateOrderCommand(Long customerId, Instant placedAt, String name, String phone, String address,
             List<Item> items, BigInteger total) {
@@ -36,6 +39,24 @@ public class CreateOrderCommand {
     public CreateOrderCommand(Long customerId, Instant placedAt, String name, String phone, String address,
             List<Item> items, BigInteger total, BigInteger discount, BigInteger payable,
             com.example.demo.voucher.dto.response.VoucherSnapshot snapshot, BigInteger shippingFee, Long paymentMethodId, String note) {
+        this(customerId, placedAt, name, phone, address, items, total, discount, payable, snapshot, shippingFee, paymentMethodId, note, 0L);
+    }
+
+    /** {@code pointsUsedVnd} of the payable total is paid with store points. The rest is payable in cash. */
+    public CreateOrderCommand(Long customerId, Instant placedAt, String name, String phone, String address,
+            List<Item> items, BigInteger total, BigInteger discount, BigInteger payable,
+            com.example.demo.voucher.dto.response.VoucherSnapshot snapshot, BigInteger shippingFee, Long paymentMethodId, String note,
+            long pointsUsedVnd) {
+        this(customerId, placedAt, name, phone, address, items, total, discount, payable, snapshot, shippingFee, paymentMethodId, note,
+                pointsUsedVnd, "PENDING");
+    }
+
+    public CreateOrderCommand(Long customerId, Instant placedAt, String name, String phone, String address,
+            List<Item> items, BigInteger total, BigInteger discount, BigInteger payable,
+            com.example.demo.voucher.dto.response.VoucherSnapshot snapshot, BigInteger shippingFee, Long paymentMethodId, String note,
+            long pointsUsedVnd, String status) {
+        this.status = status;
+        this.pointsUsedVnd = pointsUsedVnd;
         this.shippingFee = shippingFee;
         this.paymentMethodId = paymentMethodId;
         this.note = note;

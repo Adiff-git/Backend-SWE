@@ -25,5 +25,10 @@ public class PaymentMethodCatalog {
                 """, Long.class, id).isEmpty();
     }
 
+    /** True for the VNPAY method, which is resolved by code because only COD has a reserved ID. */
+    public boolean isVnpay(Long id) {
+        return !jdbc.queryForList("SELECT id FROM payment_methods WHERE id = ? AND code = 'VNPAY'", Long.class, id).isEmpty();
+    }
+
     public record PaymentMethod(long id, String code, String name) { }
 }

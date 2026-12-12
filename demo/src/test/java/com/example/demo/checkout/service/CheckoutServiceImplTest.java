@@ -30,6 +30,13 @@ class CheckoutServiceImplTest {
     private final com.example.demo.checkout.payment.PaymentMethodCatalog paymentMethods =
             mock(com.example.demo.checkout.payment.PaymentMethodCatalog.class);
     private final CheckoutReceiptRepository receipts = mock(CheckoutReceiptRepository.class);
+    private final com.example.demo.checkout.repository.CheckoutRequestRepository requests =
+            mock(com.example.demo.checkout.repository.CheckoutRequestRepository.class);
+    {
+        when(requests.claim(org.mockito.ArgumentMatchers.anyLong(),org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyLong(),org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(77L));
+    }
     private final UserService users = mock(UserService.class);
     private final AddressService addresses = mock(AddressService.class);
     private final CartCheckoutService carts = mock(CartCheckoutService.class);
@@ -40,8 +47,8 @@ class CheckoutServiceImplTest {
     @Test void checkout_shouldReturnProcessingOnlyAfterBothCommittedLookupsMiss() {
         when(receipts.findByCustomerIdAndOperationAndIdempotencyKey(1L,"CHECKOUT","Processing_key_123")).thenReturn(Optional.empty());
         when(receipts.tryFence(anyLong())).thenReturn(false);
-        CheckoutServiceImpl service = new CheckoutServiceImpl(receipts,users,addresses,carts,catalog,orders,inventory,
-                new CheckoutValidator(),new CheckoutCalculator(),new CheckoutConverter(),Clock.systemUTC(),vouchers,paymentMethods);
+        CheckoutServiceImpl service = new CheckoutServiceImpl(receipts,requests,org.mockito.Mockito.mock(com.example.demo.checkout.payment.service.CheckoutPaymentService.class),users,addresses,carts,catalog,orders,inventory,
+                new CheckoutValidator(),new CheckoutCalculator(),new CheckoutConverter(),Clock.systemUTC(),vouchers,paymentMethods,org.mockito.Mockito.mock(com.example.demo.checkout.payment.VnpayClient.class),org.mockito.Mockito.mock(com.example.demo.points.service.PointWalletService.class));
         assertThatThrownBy(() -> service.checkout(1L,"Processing_key_123",new CheckoutRequest(1L, 1L, null)))
                 .isInstanceOf(CheckoutInProgressException.class);
         org.mockito.Mockito.verify(receipts,org.mockito.Mockito.times(2))
@@ -76,8 +83,8 @@ class CheckoutServiceImplTest {
             return new com.example.demo.order.dto.response.CreatedOrderSeed(9L,"ORD-9",command,
                     java.util.List.of(new com.example.demo.order.dto.response.CreatedOrderSeed.Item(11L,command.getItems().getFirst())));
         });
-        CheckoutServiceImpl service=new CheckoutServiceImpl(receipts,users,addresses,carts,catalog,orders,inventory,
-                new CheckoutValidator(),new CheckoutCalculator(),new CheckoutConverter(),clock,vouchers,paymentMethods);
+        CheckoutServiceImpl service=new CheckoutServiceImpl(receipts,requests,org.mockito.Mockito.mock(com.example.demo.checkout.payment.service.CheckoutPaymentService.class),users,addresses,carts,catalog,orders,inventory,
+                new CheckoutValidator(),new CheckoutCalculator(),new CheckoutConverter(),clock,vouchers,paymentMethods,org.mockito.Mockito.mock(com.example.demo.checkout.payment.VnpayClient.class),org.mockito.Mockito.mock(com.example.demo.points.service.PointWalletService.class));
         com.example.demo.checkout.dto.response.CheckoutReceiptResponse receipt=service.checkout(1L,"Clock_sample_12345",new CheckoutRequest(1L, 1L, null));
         assertThat(receipt.getOrder().getPlacedAt()).isEqualTo(java.time.Instant.parse("2026-11-18T03:00:00.123456Z"));
         assertThat(receipt.getOrder().getPayableTotal().getAmount()).isEqualTo(java.math.BigInteger.valueOf(31_000));
@@ -104,8 +111,8 @@ class CheckoutServiceImplTest {
     }
 
     private CheckoutServiceImpl replayService(Clock clock) {
-        return new CheckoutServiceImpl(receipts,users,addresses,carts,catalog,orders,inventory,
-                new CheckoutValidator(),new CheckoutCalculator(),new CheckoutConverter(),clock,vouchers,paymentMethods);
+        return new CheckoutServiceImpl(receipts,requests,org.mockito.Mockito.mock(com.example.demo.checkout.payment.service.CheckoutPaymentService.class),users,addresses,carts,catalog,orders,inventory,
+                new CheckoutValidator(),new CheckoutCalculator(),new CheckoutConverter(),clock,vouchers,paymentMethods,org.mockito.Mockito.mock(com.example.demo.checkout.payment.VnpayClient.class),org.mockito.Mockito.mock(com.example.demo.points.service.PointWalletService.class));
     }
 
     @Test void checkout_shouldReplayCommittedReceiptWithoutFenceClockOrMutableDomainCalls() {

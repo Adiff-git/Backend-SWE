@@ -13,7 +13,16 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface OrderRepository extends JpaRepository<Order,Long>, OrderPageRepository, OrderCreationRepository {
-    String HEADER = "SELECT new com.example.demo.order.dto.response.OrderReadSeed$Header(o.id,o.orderNumber,o.placedAt,o.status,o.payableTotal,o.merchandiseTotal,o.recipientNameSnapshot,o.recipientPhoneSnapshot,o.deliveryAddressSnapshot,o.cancelledAt,o.completedAt,o.cancellationReason,o.voucherDiscount,o.voucherSnapshot,o.shippingFee,o.paymentMethodId,o.customerNote) FROM Order o ";
+    String HEADER = "SELECT new com.example.demo.order.dto.response.OrderReadSeed$Header(o.id,o.orderNumber,o.placedAt,o.status,o.payableTotal,o.merchandiseTotal,o.recipientNameSnapshot,o.recipientPhoneSnapshot,o.deliveryAddressSnapshot,o.cancelledAt,o.completedAt,o.cancellationReason,o.voucherDiscount,o.voucherSnapshot,o.shippingFee,o.paymentMethodId,o.customerNote,o.pointsUsedVnd) FROM Order o ";
+    @Query("SELECT COALESCE(o.pointsUsedVnd,0) FROM Order o WHERE o.id=:id")
+    Long pointsUsed(@Param("id") Long id);
+    @Query("SELECT o.cashPayableVnd FROM Order o WHERE o.id=:id")
+    java.math.BigDecimal cashPayable(@Param("id") Long id);
+    /** The order's payment method code, or null for a legacy order. */
+    @Query(value = "SELECT p.code FROM payment_methods p JOIN orders o ON o.payment_method_id=p.id WHERE o.id=:id", nativeQuery = true)
+    String paymentCode(@Param("id") Long id);
+    @Query(value = "SELECT EXISTS(SELECT 1 FROM order_cancellation_requests WHERE order_id=:id AND state='REQUESTED')", nativeQuery = true)
+    boolean hasOpenCancellationRequest(@Param("id") Long id);
     @Query("SELECT COUNT(o) FROM Order o WHERE o.customerId=:owner AND (:status IS NULL OR o.status=:status)")
     long countOwnedOrders(@Param("owner") Long owner, @Param("status") OrderStatus status);
 

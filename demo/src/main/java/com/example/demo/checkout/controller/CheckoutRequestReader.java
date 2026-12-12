@@ -42,6 +42,7 @@ public class CheckoutRequestReader {
             Long addressId = null;
             Long paymentMethodId = null;
             String note = null;
+            java.math.BigDecimal points = null;
             Set<String> fields = new HashSet<>();
             while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
                 String name = parser.currentName();
@@ -54,12 +55,16 @@ public class CheckoutRequestReader {
                         if (value == JsonToken.VALUE_STRING) note = parser.getString();
                         else if (value != JsonToken.VALUE_NULL) throw new InvalidCheckoutRequestException();
                     }
+                    case "pointsToUse" -> {
+                        if (value == JsonToken.VALUE_NUMBER_INT || value == JsonToken.VALUE_NUMBER_FLOAT) points = parser.getDecimalValue();
+                        else if (value != JsonToken.VALUE_NULL) throw new InvalidCheckoutRequestException();
+                    }
                     default -> throw new InvalidCheckoutRequestException();
                 }
             }
             if (parser.currentToken() != JsonToken.END_OBJECT || parser.nextToken() != null)
                 throw new InvalidCheckoutRequestException();
-            result = new CheckoutRequest(addressId, paymentMethodId, note);
+            result = new CheckoutRequest(addressId, paymentMethodId, note, points);
         } catch (InvalidCheckoutRequestException invalid) {
             throw invalid;
         } catch (RuntimeException invalid) {

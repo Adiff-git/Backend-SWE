@@ -53,6 +53,8 @@ public class AdminOrderService {
         Order order = orders.findForAdminUpdate(id).orElseThrow(OrderNotFoundException::new);
         OrderStatus previous = order.getStatus();
         if (command.status() == OrderStatus.CANCELLED) {
+            // A paid order is cancelled by deciding its cancellation request, never directly.
+            if ("VNPAY".equals(orders.paymentCode(id))) throw new com.example.demo.order.exception.OrderConflictException();
             customerOrders.cancelOrder(order.getCustomerId(), id, command.cancellation());
         } else {
             completion.completeOrder(order.getCustomerId(), id);
