@@ -25,7 +25,6 @@ class ChatAiClientTest {
   long delay;
   volatile String receivedBody;
   volatile String receivedContentType;
-  volatile String receivedAuthorization;
 
   @BeforeEach
   void start() throws Exception {
@@ -34,7 +33,6 @@ class ChatAiClientTest {
         "/api/v1/chat",
         exchange -> {
           receivedContentType = exchange.getRequestHeaders().getFirst("Content-Type");
-          receivedAuthorization = exchange.getRequestHeaders().getFirst("Authorization");
           receivedBody =
               new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
           try {
@@ -178,34 +176,5 @@ class ChatAiClientTest {
           IllegalArgumentException.class);
     assertThatThrownBy(() -> new ChatAiClient("http://ai", 500, 60001, json))
         .isInstanceOf(IllegalArgumentException.class);
-  }
-
-  @Test
-  void parsesPendingActionsAndForwardsAuthorizationHeader() throws Exception {
-    response =
-        """
-        {
-          "answer": "Vui lòng xác nhận thêm vào giỏ",
-          "session_id": "s-1",
-          "catalog_verified": true,
-          "product_ids": [],
-          "pending_actions": [
-            {
-              "action_type": "ADD_TO_CART",
-              "requires_confirmation": true,
-              "summary": "Thêm 1x Sony WF-1000XM5 vào giỏ hàng",
-              "payload": {"productVariantId": "5c6d81f6-8cf3-5871-8ed9-45c08149153d", "quantity": 1}
-            }
-          ]
-        }
-        """;
-    var answer = client(2000).chat(request(), "Bearer user-jwt-token");
-    assertThat(receivedAuthorization).isEqualTo("Bearer user-jwt-token");
-    assertThat(answer.pendingActions()).hasSize(1);
-    var action = answer.pendingActions().get(0);
-    assertThat(action.actionType()).isEqualTo("ADD_TO_CART");
-    assertThat(action.requiresConfirmation()).isTrue();
-    assertThat(action.summary()).isEqualTo("Thêm 1x Sony WF-1000XM5 vào giỏ hàng");
-    assertThat(action.payload().get("quantity").intValue()).isEqualTo(1);
   }
 }

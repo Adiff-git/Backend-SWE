@@ -45,8 +45,6 @@ public class ChatAiClient {
 
   static final int MAX_RESPONSE_BYTES = 256 * 1024;
   static final int MAX_PRODUCT_IDS = 20;
-  private static final Set<String> ALLOWED_ACTION_TYPES =
-      Set.of("ADD_TO_CART", "APPLY_VOUCHER", "PLACE_ORDER");
 
   private final URI endpoint;
   private final Duration timeout;
@@ -87,11 +85,6 @@ public class ChatAiClient {
   }
 
   public AiAnswer chat(ChatRequest request) throws InterruptedException {
-    return chat(request, null);
-  }
-
-  public AiAnswer chat(ChatRequest request, String authorizationHeader)
-      throws InterruptedException {
     var history = new ArrayList<Map<String, String>>(request.history().size());
     for (var item : request.history())
       history.add(Map.of("role", item.role().name(), "content", item.content()));
@@ -100,16 +93,13 @@ public class ChatAiClient {
     body.put("session_id", request.sessionId());
     body.put("history", history);
 
-    var builder =
+    var call =
         HttpRequest.newBuilder(endpoint)
             .timeout(timeout)
             .header("Content-Type", "application/json")
-            .header("Accept", "application/json");
-    if (authorizationHeader != null && !authorizationHeader.isBlank()) {
-      builder.header("Authorization", authorizationHeader);
-    }
-    var call =
-        builder.POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body))).build();
+            .header("Accept", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)))
+            .build();
 
     HttpResponse<byte[]> response;
     try {
@@ -162,34 +152,7 @@ public class ChatAiClient {
         throw invalid("product_ids");
       productIds.add(id);
     }
-    var pendingActions = parsePendingActions(root.get("pending_actions"));
-    return new AiAnswer(
-        answer.stringValue(), verified.booleanValue(), List.copyOf(productIds), pendingActions);
-  }
-
-  private static List<ChatContract.PendingAction> parsePendingActions(JsonNode rawActions) {
-    if (rawActions == null || rawActions.isNull()) return List.of();
-    if (!rawActions.isArray() || rawActions.size() > ChatContract.MAX_PENDING_ACTIONS)
-      throw invalid("pending_actions");
-    var actions = new ArrayList<ChatContract.PendingAction>(rawActions.size());
-    for (var item : rawActions) {
-      if (item == null || !item.isObject()) throw invalid("pending_actions");
-      var type = item.get("action_type");
-      var reqConfirm = item.get("requires_confirmation");
-      var summary = item.get("summary");
-      var payload = item.get("payload");
-      if (type == null || !type.isString() || !ALLOWED_ACTION_TYPES.contains(type.stringValue()))
-        throw invalid("pending_actions");
-      if (reqConfirm == null || !reqConfirm.isBoolean() || !reqConfirm.booleanValue())
-        throw invalid("pending_actions");
-      if (summary == null || !summary.isString() || summary.stringValue().isBlank())
-        throw invalid("pending_actions");
-      if (payload == null || !payload.isObject()) throw invalid("pending_actions");
-      actions.add(
-          new ChatContract.PendingAction(
-              type.stringValue(), true, summary.stringValue().strip(), payload));
-    }
-    return List.copyOf(actions);
+    return new AiAnswer(answer.stringValue(), verified.booleanValue(), List.copyOf(productIds));
   }
 
   private static ChatAiException invalid(String field) {

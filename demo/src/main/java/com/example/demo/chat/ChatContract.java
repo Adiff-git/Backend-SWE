@@ -25,7 +25,6 @@ public final class ChatContract {
   public static final int MAX_HISTORY_CHARS = 32_000;
 
   public static final int MAX_PRODUCT_CARDS = 3;
-  public static final int MAX_PENDING_ACTIONS = 3;
 
   public enum Role {
     user,
@@ -37,27 +36,15 @@ public final class ChatContract {
   /** Validated request; message and sessionId are trimmed, history content is preserved. */
   public record ChatRequest(String message, String sessionId, List<HistoryItem> history) {}
 
-  public record PendingAction(
-      String actionType, boolean requiresConfirmation, String summary, JsonNode payload) {}
-
   public record ChatResponse(
       String requestId,
       String sessionId,
       String answer,
       boolean catalogVerified,
-      List<ProductListingItem> products,
-      List<PendingAction> pendingActions) {}
+      List<ProductListingItem> products) {}
 
   /** Result of the AI call, already checked against the AI response contract. */
-  public record AiAnswer(
-      String answer,
-      boolean catalogVerified,
-      List<UUID> productIds,
-      List<PendingAction> pendingActions) {
-    public AiAnswer(String answer, boolean catalogVerified, List<UUID> productIds) {
-      this(answer, catalogVerified, productIds, List.of());
-    }
-  }
+  public record AiAnswer(String answer, boolean catalogVerified, List<UUID> productIds) {}
 
   /** Thrown with the JSON location of the first invalid field; never echoes input. */
   public static final class InvalidChatInput extends RuntimeException {
