@@ -99,3 +99,5 @@ See the [sanitized observations and refund decision](research.md#observed-sandbo
   ```
 
 - **Cancellation of paid orders**: a buyer request leaves the order `CONFIRMED` and pauses fulfillment. Approval cancels the order, releases stock once and credits `pointsUsedVnd + cashPayableVnd` to points as one `ORDER_REFUND`. The application never calls the VNPAY refund API; any cash-out is the separate admin cash-out action.
+
+- **Client IP sent to VNPAY**: the payment URL carries the buyer's address from the servlet request. Behind a reverse proxy or ngrok, set `server.forward-headers-strategy=native` (and make sure only the trusted proxy can set `X-Forwarded-For`), otherwise VNPAY receives the proxy's address.

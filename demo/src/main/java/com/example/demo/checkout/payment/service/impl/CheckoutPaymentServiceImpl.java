@@ -40,7 +40,21 @@ public class CheckoutPaymentServiceImpl implements CheckoutPaymentService {
     static final long MIN_CASH_VND = 5_000;
     static final long MAX_CASH_VND = 50_000_000;
     /** The browser address is not captured at admission yet; the sandbox accepts a fixed loopback address. */
-    static final String IP_ADDRESS = "127.0.0.1";
+    /** Used only when there is no HTTP request, such as a background retry. */
+    static final String FALLBACK_IP_ADDRESS = "127.0.0.1";
+
+    /**
+     * The buyer's address as the container reports it. Behind a trusted proxy, enable
+     * {@code server.forward-headers-strategy=native} so this is the forwarded client address, not the proxy's.
+     */
+    static String clientIp() {
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet) {
+            String address = servlet.getRequest().getRemoteAddr();
+            if (address != null && !address.isBlank() && address.length() <= 45) return address;
+        }
+        return FALLBACK_IP_ADDRESS;
+    }
     private static final int RECEIPT_VERSION = 5;
 
     private final PaymentSessionRepository sessions;
@@ -94,7 +108,7 @@ public class CheckoutPaymentServiceImpl implements CheckoutPaymentService {
         String createDate = VnpayClient.format(quoteSecond);
         String expireDate = VnpayClient.format(expiresAt);
         String url = client.payUrl(new VnpayClient.PayInputs(txnRef, a.cashPayableVnd(), createDate, expireDate,
-                "Thanh toan don hang " + txnRef, IP_ADDRESS));
+                "Thanh toan don hang " + txnRef, clientIp()));
         long id = sessions.insert(new PaymentSessionRepository.NewSession(a.checkoutRequestId(), a.owner(), a.quoteTotalVnd(),
                 a.pointsUsedVnd(), a.cashPayableVnd(), a.quotedAt(), expiresAt, holdUntil, properties.tmnCode(), txnRef,
                 createDate, expireDate, url, json.writeValueAsString(a.quote()), now));

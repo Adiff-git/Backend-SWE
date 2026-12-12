@@ -117,6 +117,13 @@ class VnpayPaymentControllerIT extends CheckoutIntegrationSupport {
     }
 
     @Test
+    void paymentUrl_shouldCarryTheBuyersAddress() throws Exception {
+        var body = json.readTree(mvc.perform(checkout("Http_ip_key_0000000001", vnpay, null).with(r -> { r.setRemoteAddr("203.0.113.9"); return r; }))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString());
+        assertThat(body.get("paymentUrl").asText()).contains("vnp_IpAddr=203.0.113.9");
+    }
+
+    @Test
     void amountOutsideTheProviderRange_shouldBe422BeforeAnySession() throws Exception {
         mvc.perform(checkout("Http_range_key_00000001", vnpay, null).with(r -> r)).andExpect(status().isAccepted());
         jdbc.execute("TRUNCATE checkout_payment_sessions CASCADE");
