@@ -35,12 +35,13 @@ import tools.jackson.databind.json.JsonMapper;
         "checkout.vnpay.enabled=true", "checkout.vnpay.tmn-code=TESTCODE", "checkout.vnpay.hash-secret=test-secret",
         "checkout.vnpay.return-url=https://shop.example.test/payment/return",
         "checkout.vnpay.ipn-url=https://shop.example.test/api/payments/vnpay/ipn",
-        "checkout.payment.callback-rate-limit=5"})
+        "checkout.payment.callback-rate-limit=20"})
 class VnpayPaymentControllerIT extends CheckoutIntegrationSupport {
     private static final long PAYABLE = 32_000;
     @Autowired MockMvc mvc;
     @Autowired PasswordEncoder passwords;
     @Autowired JsonMapper json;
+    @Autowired com.example.demo.user.service.UserService users;
     private String token;
     private long vnpay;
 
@@ -185,7 +186,7 @@ class VnpayPaymentControllerIT extends CheckoutIntegrationSupport {
 
     @Test
     void callbackFlood_shouldBeAnswered429WithoutTouchingState() throws Exception {
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 20; i++) {
             mvc.perform(callback("/api/payments/vnpay/ipn", signed("Vunknown" + i, "00", "00", 1000000, Instant.now(), true).entrySet().stream()
                     .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
                     .with(r -> { r.setRemoteAddr("198.51.100.77"); return r; })).andExpect(status().isOk());
@@ -194,5 +195,44 @@ class VnpayPaymentControllerIT extends CheckoutIntegrationSupport {
                 .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
         mvc.perform(callback("/api/payments/vnpay/ipn", Map.of()).with(r -> { r.setRemoteAddr("198.51.100.78"); return r; }))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void ipnAcknowledgements_shouldSeparateDuplicateUnknownAndWrongAmountObservations() throws Exception {
+        long id = json.readTree(mvc.perform(checkout("Http_ack_key_000000001", vnpay, null)).andReturn().getResponse().getContentAsString())
+                .get("paymentId").longValue();
+        String ref = jdbc.queryForObject("SELECT txn_ref FROM checkout_payment_sessions WHERE id=?", String.class, id);
+        Instant paid = Instant.now().minusSeconds(20);
+        var capture = signed(ref, "00", "00", PAYABLE * 100, paid, true);
+
+        mvc.perform(callback("/api/payments/vnpay/ipn", signed("Vmissingreference", "00", "00", PAYABLE * 100, paid, true)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.RspCode").value("01"));
+        mvc.perform(callback("/api/payments/vnpay/ipn", signed(ref, "00", "00", (PAYABLE - 1) * 100, paid, true)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.RspCode").value("04"));
+        assertThat(jdbc.queryForObject("SELECT state FROM checkout_payment_sessions WHERE id=?", String.class, id)).isEqualTo("AWAITING_PAYMENT");
+        mvc.perform(callback("/api/payments/vnpay/ipn", capture)).andExpect(jsonPath("$.RspCode").value("00"));
+        mvc.perform(callback("/api/payments/vnpay/ipn", capture)).andExpect(status().isOk()).andExpect(jsonPath("$.RspCode").value("02"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders WHERE customer_id=?", Long.class, fixture.owner())).isEqualTo(1);
+        // Raw provider detail never reaches the buyer.
+        String view = mvc.perform(get("/api/me/checkout/payments/" + id).header("Authorization", token)).andReturn().getResponse().getContentAsString();
+        assertThat(view).doesNotContain("vnp_").doesNotContain("SecureHash").doesNotContain(ref);
+    }
+
+    @Test
+    void anotherBuyer_shouldGetNotFoundForAPaymentIdAndCannotReplayTheKey() throws Exception {
+        long id = json.readTree(mvc.perform(checkout("Http_iso_key_0000000001", vnpay, null)).andReturn().getResponse().getContentAsString())
+                .get("paymentId").longValue();
+        String name = "other-" + UUID.randomUUID();
+        long other = users.createVerifiedAccount(name + "@example.test", passwords.encode("Password 123"), Instant.now());
+        String otherToken = mvc.perform(post("/api/auth/login").contentType("application/json")
+                .content(json.writeValueAsString(Map.of("identifier", name, "password", "Password 123"))))
+                .andExpect(status().isOk()).andReturn().getResponse().getHeader("Authorization");
+        mvc.perform(get("/api/me/checkout/payments/" + id).header("Authorization", otherToken)).andExpect(status().isNotFound())
+                .andExpect(header().string("Cache-Control", "private, no-store"));
+        // The same key from another buyer is an independent attempt (their cart is empty), never the first buyer's session.
+        var body = mvc.perform(post("/api/me/cart/checkout").header("Authorization", otherToken).header("Idempotency-Key", "Http_iso_key_0000000001")
+                .contentType("application/json").content(json.writeValueAsString(Map.of("addressId", fixture.address(), "paymentMethodId", vnpay))))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain("paymentUrl");
     }
 }
