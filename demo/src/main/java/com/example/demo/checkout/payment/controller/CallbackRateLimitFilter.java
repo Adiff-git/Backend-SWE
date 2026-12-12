@@ -5,7 +5,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.time.Clock;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,14 +19,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class CallbackRateLimitFilter extends OncePerRequestFilter {
     private static final long WINDOW_MILLIS = 60_000;
     private static final int MAX_TRACKED = 10_000;
-    private final Clock clock;
     private final int limit;
     private final Map<String, Window> windows = new ConcurrentHashMap<>();
 
     private record Window(long start, int count) { }
 
-    public CallbackRateLimitFilter(Clock clock, @Value("${checkout.payment.callback-rate-limit:600}") int limit) {
-        this.clock = clock;
+    public CallbackRateLimitFilter(@Value("${checkout.payment.callback-rate-limit:600}") int limit) {
         this.limit = limit;
     }
 
@@ -39,7 +36,7 @@ public class CallbackRateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        long now = clock.millis();
+        long now = System.currentTimeMillis();
         if (windows.size() > MAX_TRACKED) windows.entrySet().removeIf(entry -> now - entry.getValue().start() >= WINDOW_MILLIS);
         Window window = windows.merge(request.getRemoteAddr(), new Window(now, 1),
                 (old, fresh) -> now - old.start() >= WINDOW_MILLIS ? fresh : new Window(old.start(), old.count() + 1));
