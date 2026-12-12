@@ -93,6 +93,10 @@
     },
     {
       "name": "Product Sharing"
+    },
+    {
+      "name": "Store Settings",
+      "description": "UC-047 store profile, branches, homepage banners and featured products."
     }
   ],
   "security": [
@@ -14434,6 +14438,432 @@
           }
         ]
       }
+    },
+    "/api/admin/store-settings": {
+      "get": {
+        "tags": [
+          "Store Settings"
+        ],
+        "operationId": "getAdminStoreSettings",
+        "summary": "Read store settings and homepage content",
+        "description": "UC-047. Includes inactive branches and banners, the current version and the last editor.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Store settings",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreSettings"
+                },
+                "example": {
+                  "version": 1,
+                  "updatedAt": "2026-12-10T08:00:00Z",
+                  "updatedBy": 7,
+                  "store": {
+                    "name": "Chạm Tech",
+                    "hotline": "1900 1234",
+                    "email": "support@chamtech.vn"
+                  },
+                  "branches": [
+                    {
+                      "name": "Quận 1",
+                      "address": "12 Lê Lợi, Quận 1, TP.HCM",
+                      "phone": "028 1234 5678",
+                      "openingHours": "08:00-21:00",
+                      "active": true
+                    }
+                  ],
+                  "banners": [],
+                  "featuredProductIds": [],
+                  "featuredProducts": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid Bearer session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin role required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Store Settings"
+        ],
+        "operationId": "replaceStoreSettings",
+        "summary": "Replace store settings and homepage content",
+        "description": "UC-047. Full replacement applied immediately. expectedVersion must equal the current version. Each save increments the version and records a revision. Shipping fee and payment methods are not part of this configuration.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreSettingsRequest"
+              },
+              "example": {
+                "expectedVersion": 0,
+                "store": {
+                  "name": "Chạm Tech",
+                  "hotline": "1900 1234",
+                  "email": "support@chamtech.vn"
+                },
+                "branches": [
+                  {
+                    "name": "Quận 1",
+                    "address": "12 Lê Lợi, Quận 1, TP.HCM",
+                    "phone": "028 1234 5678",
+                    "openingHours": "08:00-21:00",
+                    "active": true
+                  }
+                ],
+                "banners": [],
+                "featuredProductIds": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Store settings",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreSettings"
+                },
+                "example": {
+                  "version": 1,
+                  "updatedAt": "2026-12-10T08:00:00Z",
+                  "updatedBy": 7,
+                  "store": {
+                    "name": "Chạm Tech",
+                    "hotline": "1900 1234",
+                    "email": "support@chamtech.vn"
+                  },
+                  "branches": [
+                    {
+                      "name": "Quận 1",
+                      "address": "12 Lê Lợi, Quận 1, TP.HCM",
+                      "phone": "028 1234 5678",
+                      "openingHours": "08:00-21:00",
+                      "active": true
+                    }
+                  ],
+                  "banners": [],
+                  "featuredProductIds": [],
+                  "featuredProducts": []
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "STORE_SETTINGS_INVALID: malformed body, missing or unknown property, or invalid field; fieldErrors maps JSON locations such as branches[0].phone to messages.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid Bearer session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin role required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "STORE_SETTINGS_STALE: expectedVersion is not current; reload and review before saving again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "STORE_SETTINGS_MEDIA_TYPE: Content-Type must be application/json.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "STORE_SETTINGS_REFERENCE_INVALID: a featured product is not published, or a new banner image is not a completed upload owned by the caller (fieldErrors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Object storage unavailable while checking a new banner image.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/store-settings/revisions": {
+      "get": {
+        "tags": [
+          "Store Settings"
+        ],
+        "operationId": "listStoreSettingsRevisions",
+        "summary": "List store settings revisions, newest first",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revisions",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreSettingsRevisionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "page below 0 or size outside 1..100",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid Bearer session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin role required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/store": {
+      "get": {
+        "tags": [
+          "Store Settings"
+        ],
+        "operationId": "getStorefront",
+        "summary": "Store profile and active branches",
+        "description": "Public. Cache-Control: no-store, so a saved change is visible on the next request.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Store profile",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Storefront"
+                },
+                "example": {
+                  "store": {
+                    "name": "Chạm Tech",
+                    "hotline": "1900 1234",
+                    "email": "support@chamtech.vn"
+                  },
+                  "branches": [
+                    {
+                      "name": "Quận 1",
+                      "address": "12 Lê Lợi, Quận 1, TP.HCM",
+                      "phone": "028 1234 5678",
+                      "openingHours": "08:00-21:00"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid bearer credential, if one is sent.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/homepage": {
+      "get": {
+        "tags": [
+          "Store Settings"
+        ],
+        "operationId": "getHomepage",
+        "summary": "Homepage banners and featured products",
+        "description": "Public. Banners that are active and inside their display window, with temporary image URLs; featured products still published, in saved order. Cache-Control: no-store.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Homepage content",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Homepage"
+                },
+                "example": {
+                  "banners": [
+                    {
+                      "imageUrl": "https://bucket.example/banners/sale.webp?X-Amz-Signature=...",
+                      "title": "Year-end sale",
+                      "subtitle": null,
+                      "linkPath": "/products?category=laptop"
+                    }
+                  ],
+                  "featuredProducts": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid bearer credential, if one is sent.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -21012,6 +21442,459 @@
           "code"
         ],
         "additionalProperties": false
+      },
+      "StoreProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "hotline",
+          "email"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Required, 1-120 characters after trimming."
+          },
+          "hotline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20,
+            "description": "6-20 characters of digits, spaces and + ( ) . - with at least 6 digits."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email",
+            "maxLength": 254
+          }
+        }
+      },
+      "StoreBranch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "address",
+          "phone",
+          "openingHours",
+          "active"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20,
+            "description": "6-20 characters of digits, spaces and + ( ) . - with at least 6 digits."
+          },
+          "openingHours": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StoreBannerInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "imageId",
+          "title",
+          "subtitle",
+          "linkPath",
+          "active",
+          "startsAt",
+          "endsAt"
+        ],
+        "properties": {
+          "imageId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A COMPLETED image upload. A new image must be owned by the caller; images kept from the saved configuration are not re-checked."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "subtitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300
+          },
+          "linkPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300,
+            "description": "Storefront path starting with a single /, no scheme, whitespace or backslash, e.g. /products?category=laptop."
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "startsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Exclusive; after startsAt when both are set."
+          }
+        }
+      },
+      "StoreSettingsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion",
+          "store",
+          "branches",
+          "banners",
+          "featuredProductIds"
+        ],
+        "description": "Full replacement. Every property is required; use null for an empty optional value and [] for an empty list. Text is trimmed; control characters, < and > are rejected.",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreProfile"
+          },
+          "branches": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/StoreBranch"
+            }
+          },
+          "banners": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/StoreBannerInput"
+            }
+          },
+          "featuredProductIds": {
+            "type": "array",
+            "maxItems": 12,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Published products, in display order."
+          }
+        }
+      },
+      "StoreAdminBanner": {
+        "type": "object",
+        "required": [
+          "imageId",
+          "imageUrl",
+          "title",
+          "subtitle",
+          "linkPath",
+          "active",
+          "startsAt",
+          "endsAt"
+        ],
+        "properties": {
+          "imageId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A COMPLETED image upload. A new image must be owned by the caller; images kept from the saved configuration are not re-checked."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "subtitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300
+          },
+          "linkPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300,
+            "description": "Storefront path starting with a single /, no scheme, whitespace or backslash, e.g. /products?category=laptop."
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "startsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Exclusive; after startsAt when both are set."
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "Temporary signed URL; null when it cannot be signed now. Not a durable identifier."
+          }
+        }
+      },
+      "StoreSettings": {
+        "type": "object",
+        "required": [
+          "version",
+          "updatedAt",
+          "updatedBy",
+          "store",
+          "branches",
+          "banners",
+          "featuredProductIds",
+          "featuredProducts"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreProfile"
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreBranch"
+            }
+          },
+          "banners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreAdminBanner"
+            }
+          },
+          "featuredProductIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "featuredProducts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductListingItem"
+            },
+            "description": "Cards for featured products that are still published."
+          }
+        }
+      },
+      "StoreSettingsRevisionPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "version",
+                "actorUserId",
+                "changedAt",
+                "snapshot"
+              ],
+              "properties": {
+                "version": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "actorUserId": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "changedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "snapshot": {
+                  "type": "object",
+                  "description": "Saved configuration of that version."
+                }
+              }
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer"
+          }
+        }
+      },
+      "Storefront": {
+        "type": "object",
+        "required": [
+          "store",
+          "branches"
+        ],
+        "properties": {
+          "store": {
+            "$ref": "#/components/schemas/StoreProfile"
+          },
+          "branches": {
+            "type": "array",
+            "description": "Active branches in display order.",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "address",
+                "phone",
+                "openingHours"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "address": {
+                  "type": "string"
+                },
+                "phone": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "openingHours": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "Homepage": {
+        "type": "object",
+        "required": [
+          "banners",
+          "featuredProducts"
+        ],
+        "properties": {
+          "banners": {
+            "type": "array",
+            "maxItems": 10,
+            "description": "Active banners inside [startsAt, endsAt) with a signable image, in display order.",
+            "items": {
+              "type": "object",
+              "required": [
+                "imageUrl",
+                "title",
+                "subtitle",
+                "linkPath"
+              ],
+              "properties": {
+                "imageUrl": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "subtitle": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "linkPath": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "featuredProducts": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "$ref": "#/components/schemas/ProductListingItem"
+            }
+          }
+        }
       }
     },
     "responses": {
@@ -21232,7 +22115,9 @@
       "ReviewController",
       "UserController",
       "VoucherController",
-      "WishlistController"
+      "WishlistController",
+      "AdminStoreSettingsController",
+      "StorefrontController"
     ],
     "frameworkRoutes": [
       "GET /oauth2/authorization/google",

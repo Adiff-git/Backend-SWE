@@ -17,10 +17,10 @@ public class CatalogSecurityConfiguration {
 			CatalogSecurityProblemHandler problemHandler,
             com.example.demo.auth.security.CurrentStateJwtConverter converter) throws Exception {
 		http
-			.securityMatcher("/s/{shortCode}", "/api/categories", "/api/products", "/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/order-cancellation-requests", "/api/admin/order-cancellation-requests/**", "/api/admin/customers", "/api/admin/customers/**", "/api/admin/users/**", "/api/admin/sales", "/api/admin/sales/**", "/api/admin/vouchers", "/api/admin/vouchers/**")
+			.securityMatcher("/s/{shortCode}", "/api/categories", "/api/products", "/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/order-cancellation-requests", "/api/admin/order-cancellation-requests/**", "/api/admin/customers", "/api/admin/customers/**", "/api/admin/users/**", "/api/admin/sales", "/api/admin/sales/**", "/api/admin/vouchers", "/api/admin/vouchers/**", "/api/admin/store-settings", "/api/admin/store-settings/**")
 			.cors(org.springframework.security.config.Customizer.withDefaults())
 			// The planned catalog API uses Bearer credentials, not cookie authentication.
-			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/order-cancellation-requests", "/api/admin/order-cancellation-requests/**", "/api/admin/customers", "/api/admin/customers/**", "/api/admin/users/**", "/api/admin/vouchers", "/api/admin/vouchers/**"))
+			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/products/**", "/api/admin/catalog", "/api/admin/catalog/**", "/api/admin/inventory", "/api/admin/inventory/**", "/api/admin/orders", "/api/admin/orders/**", "/api/admin/order-cancellation-requests", "/api/admin/order-cancellation-requests/**", "/api/admin/customers", "/api/admin/customers/**", "/api/admin/users/**", "/api/admin/vouchers", "/api/admin/vouchers/**", "/api/admin/store-settings"))
 			.authorizeHttpRequests(authorize -> authorize
                 .requestMatchers(HttpMethod.GET, "/api/admin/inventory/variants",
                         "/api/admin/inventory/variants/{id}", "/api/admin/inventory/variants/{id}/history")
@@ -44,6 +44,10 @@ public class CatalogSecurityConfiguration {
                 .requestMatchers(HttpMethod.PATCH, "/api/admin/vouchers/{id}", "/api/admin/vouchers/{id}/status")
                     .access((authentication, context) -> administrator(authentication.get()))
                 .requestMatchers("/api/admin/users/**")
+                    .access((authentication, context) -> administrator(authentication.get()))
+                .requestMatchers(HttpMethod.GET, "/api/admin/store-settings", "/api/admin/store-settings/revisions")
+                    .access((authentication, context) -> administrator(authentication.get()))
+                .requestMatchers(HttpMethod.PUT, "/api/admin/store-settings")
                     .access((authentication, context) -> administrator(authentication.get()))
                 .requestMatchers("/api/admin/catalog", "/api/admin/catalog/**")
                     .access((authentication, context) -> administrator(authentication.get()))

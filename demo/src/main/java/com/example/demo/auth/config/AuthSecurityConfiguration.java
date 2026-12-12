@@ -90,6 +90,8 @@ public class AuthSecurityConfiguration {
                     return new org.springframework.security.authorization.AuthorizationDecision(grants.contains("ROLE_USER") && !grants.contains("ROLE_ADMIN"));
                 })
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/recommendations").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/store","/api/homepage").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/chat").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/admin/behavior/overview").hasAuthority("ROLE_ADMIN")
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/vouchers","/api/me/vouchers/*").authenticated()
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/orders","/api/me/orders/*").hasAuthority("MANAGE_ORDER")
