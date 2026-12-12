@@ -33,10 +33,17 @@ public class ChatService {
   }
 
   public ChatResponse chat(String requestId, ChatRequest request) {
+    return chat(requestId, request, null);
+  }
+
+  public ChatResponse chat(String requestId, ChatRequest request, String authorizationHeader) {
     long started = System.nanoTime();
     ChatContract.AiAnswer answer;
     try {
-      answer = ai.chat(request);
+      answer =
+          (authorizationHeader != null && !authorizationHeader.isBlank())
+              ? ai.chat(request, authorizationHeader)
+              : ai.chat(request);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       log.warn("chat requestId={} interrupted", requestId);
@@ -58,14 +65,20 @@ public class ChatService {
 
     List<ProductListingItem> products = hydrate(requestId, answer.productIds());
     log.info(
-        "chat requestId={} verified={} aiProducts={} cards={} elapsedMs={}",
+        "chat requestId={} verified={} aiProducts={} cards={} pendingActions={} elapsedMs={}",
         requestId,
         answer.catalogVerified(),
         answer.productIds().size(),
         products.size(),
+        answer.pendingActions().size(),
         elapsed(started));
     return new ChatResponse(
-        requestId, request.sessionId(), answer.answer(), answer.catalogVerified(), products);
+        requestId,
+        request.sessionId(),
+        answer.answer(),
+        answer.catalogVerified(),
+        products,
+        answer.pendingActions());
   }
 
   /** Product cards are optional: a hydration problem never fails the answer. */
