@@ -77,7 +77,7 @@ class VnpayCheckoutFlowIT extends CheckoutIntegrationSupport {
         jdbc.update("UPDATE product_variants SET base_price = base_price * 2");
         deadlines(session, 600, 3000); // the quote is two hours old
         Instant quoted = jdbc.queryForObject("SELECT quoted_at FROM checkout_payment_sessions WHERE id=?", Timestamp.class, session).toInstant();
-        Instant paid = Instant.now().minusSeconds(30).truncatedTo(java.time.temporal.ChronoUnit.MICROS); // Postgres rounds sub-microsecond values
+        Instant paid = Instant.now().minusSeconds(30).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         evidence(session, "CAPTURED", paid, "00", "F1");
 
         assertThat(payments.resolve(session, false)).isEqualTo(Resolution.ORDER_CREATED);
