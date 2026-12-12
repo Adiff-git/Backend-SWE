@@ -110,9 +110,10 @@ public class InventoryServiceImpl implements InventoryService {
         ids.forEach(id -> result.put(id, converter.toAvailability(false, 0)));
         for (int start = 0; start < ids.size(); start += READ_BATCH_SIZE) {
             List<UUID> batch = ids.subList(start, Math.min(start + READ_BATCH_SIZE, ids.size()));
-            List<InventoryBalanceRepository.BalanceRow> rows = locking ? balances.lockLiveBalances(batch) : balances.findBalances(batch);
-            // Holds are read only on the locking path that enforces limits. Browsing reads stay a single query.
-            Map<UUID, Long> held = locking ? heldUnits(batch) : Map.of();
+            List<InventoryBalanceRepository.BalanceRow> rows = locking ? balances.lockLiveBalances(batch) : new java.util.ArrayList<>(balances.findBalances(batch));
+            // The locking path reads holds after the row locks. Browsing reads get them in the same single statement.
+            Map<UUID, Long> held = locking ? heldUnits(batch) : new java.util.HashMap<>();
+            if (!locking) rows.forEach(row -> held.put(row.getOriginalVariantId(), ((InventoryBalanceRepository.ReadRow) row).getHeld()));
             for (InventoryBalanceRepository.BalanceRow row : rows) {
                 long available = Math.max(0, validator.availableQuantity(row.getStock(), row.getReserved())
                         - held.getOrDefault(row.getOriginalVariantId(), 0L));

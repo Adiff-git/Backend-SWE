@@ -30,8 +30,8 @@ public class OrderDetailResponse {
     long pointsUsedVnd;
     long cashPayableVnd;
     /** The latest cancellation request of a paid order, and the amount credited to points once it is refunded. */
-    CancellationRequestResponse cancellationRequest;
-    Long creditedVnd;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) CancellationRequestResponse cancellationRequest;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Long creditedVnd;
 
     public OrderDetailResponse(Long id, String orderNumber, Instant placedAt, OrderStatus status, String recipientNameSnapshot,
             String recipientPhoneSnapshot, String deliveryAddressSnapshot, List<OrderItemResponse> items, SellingPrice merchandiseTotal,

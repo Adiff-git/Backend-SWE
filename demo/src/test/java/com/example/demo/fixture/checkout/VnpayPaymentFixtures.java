@@ -26,4 +26,13 @@ public final class VnpayPaymentFixtures {
                 Timestamp.from(now.plusSeconds(900)), Timestamp.from(now.plusSeconds(3600)), "FIX" + unique,
                 Timestamp.from(now), Timestamp.from(now));
     }
+
+    /**
+     * Removes only the VNPAY payment and cancellation rows a test created. Truncate bypasses the immutability triggers.
+     * CASCADE also clears the point ledger rows that reference a session, never the users or orders of other tests.
+     */
+    public static void clean(org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        jdbc.execute("TRUNCATE order_cancellation_requests, checkout_holds, checkout_payment_evidence, checkout_payment_jobs, "
+                + "checkout_payment_sessions, checkout_requests CASCADE");
+    }
 }

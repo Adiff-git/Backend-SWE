@@ -97,7 +97,11 @@ public class OrderCancellationServiceImpl implements OrderCancellationService {
                     .map(item -> new ReservationLine(item.getId(), item.getVariantId(), item.getQuantity())).toList()));
         }
         order.cancel(now, request.reason());
-        long credit = orders.pointsUsed(order.getId()) + orders.cashPayable(order.getId()).longValueExact();
+        var cash = orders.cashPayable(order.getId());
+        Long points = orders.pointsUsed(order.getId());
+        long credit = (points == null ? 0 : points) + (cash == null ? 0 : cash.longValueExact());
+        // An order that paid nothing has nothing to refund. Leave the request open for an operator to handle.
+        if (credit <= 0) throw new OrderConflictException();
         var entry = wallet.refundOrder(order.getCustomerId(), credit, order.getId(), admin);
         requests.refunded(requestId, admin, entry.getId(), credit, now);
         audit.recordTransition(order.getId(), new Transition(admin, previous, OrderStatus.CANCELLED, now));

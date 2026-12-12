@@ -60,7 +60,7 @@ class VnpayCancellationIT extends CheckoutIntegrationSupport {
 
     @AfterEach void clean() {
         jdbc.update("UPDATE payment_methods SET active=FALSE WHERE code='VNPAY'");
-        jdbc.execute("TRUNCATE users CASCADE");
+        com.example.demo.fixture.checkout.VnpayPaymentFixtures.clean(jdbc);
     }
 
     private MockHttpServletRequestBuilder checkout(String key, long method, Object points) {
@@ -101,7 +101,7 @@ class VnpayCancellationIT extends CheckoutIntegrationSupport {
         String ref = jdbc.queryForObject("SELECT txn_ref FROM checkout_payment_sessions WHERE id=?", String.class, id);
         mvc.perform(callback("/api/payments/vnpay/ipn", signed(ref, "00", "00", PAYABLE * 100, Instant.now().minusSeconds(20), true)))
                 .andExpect(jsonPath("$.RspCode").value("00"));
-        return jdbc.queryForObject("SELECT id FROM orders", Long.class);
+        return jdbc.queryForObject("SELECT id FROM orders WHERE customer_id=?", Long.class, fixture.owner());
     }
 
     private String adminToken() throws Exception {
@@ -132,7 +132,7 @@ class VnpayCancellationIT extends CheckoutIntegrationSupport {
                 .andReturn().getResponse().getContentAsString());
         long request = opened.get("id").longValue();
         mvc.perform(cancel(order, "Changed my mind")).andExpect(status().isAccepted()).andExpect(jsonPath("$.id").value(request));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM order_cancellation_requests", Long.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM order_cancellation_requests WHERE user_id=?", Long.class, fixture.owner())).isEqualTo(1);
         mvc.perform(get("/api/me/orders/" + order).header("Authorization", token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CONFIRMED")).andExpect(jsonPath("$.cancellationRequest.state").value("REQUESTED"));
 
@@ -174,7 +174,7 @@ class VnpayCancellationIT extends CheckoutIntegrationSupport {
         assertThat(balance()).isZero();
 
         mvc.perform(cancel(order, "Second try")).andExpect(status().isAccepted());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM order_cancellation_requests", Long.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM order_cancellation_requests WHERE user_id=?", Long.class, fixture.owner())).isEqualTo(2);
     }
 
     @Test
@@ -184,9 +184,9 @@ class VnpayCancellationIT extends CheckoutIntegrationSupport {
         mvc.perform(post("/api/me/cart/checkout").header("Authorization", token).header("Idempotency-Key", "Cancel_cod_key_0000001")
                 .contentType("application/json").content(json.writeValueAsString(Map.of("addressId", fixture.address(), "paymentMethodId", 1L))))
                 .andExpect(status().isCreated());
-        long cod = jdbc.queryForObject("SELECT id FROM orders", Long.class);
+        long cod = jdbc.queryForObject("SELECT id FROM orders WHERE customer_id=?", Long.class, fixture.owner());
         mvc.perform(cancel(cod, "No longer needed")).andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?", String.class, cod)).isEqualTo("CANCELLED");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM order_cancellation_requests", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM order_cancellation_requests WHERE user_id=?", Long.class, fixture.owner())).isZero();
     }
 }

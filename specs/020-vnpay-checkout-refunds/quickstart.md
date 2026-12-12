@@ -101,3 +101,6 @@ See the [sanitized observations and refund decision](research.md#observed-sandbo
 - **Cancellation of paid orders**: a buyer request leaves the order `CONFIRMED` and pauses fulfillment. Approval cancels the order, releases stock once and credits `pointsUsedVnd + cashPayableVnd` to points as one `ORDER_REFUND`. The application never calls the VNPAY refund API; any cash-out is the separate admin cash-out action.
 
 - **Client IP sent to VNPAY**: the payment URL carries the buyer's address from the servlet request. Behind a reverse proxy or ngrok, set `server.forward-headers-strategy=native` (and make sure only the trusted proxy can set `X-Forwarded-For`), otherwise VNPAY receives the proxy's address.
+
+- **Callback flood protection**: `/api/payments/vnpay/**` answers `429` with `Retry-After` once one client address exceeds `checkout.payment.callback-rate-limit` requests per minute (default 600, `0` disables). It is an in-memory per-node limit; keep a proxy or gateway limit as the primary defense. VNPAY retries a refused IPN, so size the limit well above its normal rate.
+- **Availability while payments are open**: catalog and cart availability subtract units held by open payment sessions, and checkout enforces the same holds under lock.

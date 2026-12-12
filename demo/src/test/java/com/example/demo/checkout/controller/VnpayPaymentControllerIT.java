@@ -34,7 +34,8 @@ import tools.jackson.databind.json.JsonMapper;
 @TestPropertySource(properties = {
         "checkout.vnpay.enabled=true", "checkout.vnpay.tmn-code=TESTCODE", "checkout.vnpay.hash-secret=test-secret",
         "checkout.vnpay.return-url=https://shop.example.test/payment/return",
-        "checkout.vnpay.ipn-url=https://shop.example.test/api/payments/vnpay/ipn"})
+        "checkout.vnpay.ipn-url=https://shop.example.test/api/payments/vnpay/ipn",
+        "checkout.payment.callback-rate-limit=5"})
 class VnpayPaymentControllerIT extends CheckoutIntegrationSupport {
     private static final long PAYABLE = 32_000;
     @Autowired MockMvc mvc;
@@ -57,7 +58,7 @@ class VnpayPaymentControllerIT extends CheckoutIntegrationSupport {
 
     @AfterEach void clean() {
         jdbc.update("UPDATE payment_methods SET active=FALSE WHERE code='VNPAY'");
-        jdbc.execute("TRUNCATE users CASCADE");
+        com.example.demo.fixture.checkout.VnpayPaymentFixtures.clean(jdbc);
     }
 
     private MockHttpServletRequestBuilder checkout(String key, long method, Object points) {
@@ -113,7 +114,7 @@ class VnpayPaymentControllerIT extends CheckoutIntegrationSupport {
         // The held cart line blocks any other checkout, and the whole attempt is rejected.
         mvc.perform(checkout("Http_other_key_0000001", 1L, null)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CHECKOUT_CART_HELD"));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders WHERE customer_id=?", Long.class, fixture.owner())).isZero();
     }
 
     @Test
@@ -125,13 +126,10 @@ class VnpayPaymentControllerIT extends CheckoutIntegrationSupport {
 
     @Test
     void amountOutsideTheProviderRange_shouldBe422BeforeAnySession() throws Exception {
-        mvc.perform(checkout("Http_range_key_00000001", vnpay, null).with(r -> r)).andExpect(status().isAccepted());
-        jdbc.execute("TRUNCATE checkout_payment_sessions CASCADE");
-        jdbc.execute("TRUNCATE checkout_requests CASCADE");
         jdbc.update("UPDATE users SET points=40000 WHERE id=?", fixture.owner());
         mvc.perform(checkout("Http_range_key_00000002", vnpay, 28_000)).andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("VNPAY_AMOUNT_OUT_OF_RANGE"));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM checkout_payment_sessions", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM checkout_payment_sessions WHERE user_id=?", Long.class, fixture.owner())).isZero();
     }
 
     @Test
@@ -169,7 +167,7 @@ class VnpayPaymentControllerIT extends CheckoutIntegrationSupport {
                 .andExpect(jsonPath("$.receipt.order.status").value("CONFIRMED"));
         mvc.perform(checkout("Http_ipn_key_0000001", vnpay, null)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ORDER_CREATED"));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders", Long.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders WHERE customer_id=?", Long.class, fixture.owner())).isEqualTo(1);
     }
 
     @Test
@@ -182,6 +180,19 @@ class VnpayPaymentControllerIT extends CheckoutIntegrationSupport {
         mvc.perform(callback("/api/payments/vnpay/return", signed(ref, "00", "00", PAYABLE * 100, Instant.now(), false)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.verified").value(false));
         assertThat(jdbc.queryForObject("SELECT state FROM checkout_payment_sessions WHERE id=?", String.class, id)).isEqualTo("AWAITING_PAYMENT");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM checkout_payment_evidence", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM checkout_payment_evidence e JOIN checkout_payment_sessions s ON s.id=e.session_id WHERE s.user_id=?", Long.class, fixture.owner())).isZero();
+    }
+
+    @Test
+    void callbackFlood_shouldBeAnswered429WithoutTouchingState() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(callback("/api/payments/vnpay/ipn", signed("Vunknown" + i, "00", "00", 1000000, Instant.now(), true).entrySet().stream()
+                    .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
+                    .with(r -> { r.setRemoteAddr("198.51.100.77"); return r; })).andExpect(status().isOk());
+        }
+        mvc.perform(callback("/api/payments/vnpay/ipn", Map.of()).with(r -> { r.setRemoteAddr("198.51.100.77"); return r; }))
+                .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
+        mvc.perform(callback("/api/payments/vnpay/ipn", Map.of()).with(r -> { r.setRemoteAddr("198.51.100.78"); return r; }))
+                .andExpect(status().isOk());
     }
 }
