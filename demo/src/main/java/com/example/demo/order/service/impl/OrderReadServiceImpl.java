@@ -23,12 +23,13 @@ public class OrderReadServiceImpl implements OrderReadService {
 
     @Override @Transactional(readOnly = true)
     public OrderReadSeed.Page getOrderPageSeed(Long owner, OrderListRequest request) {
-        long count = orders.countOwnedOrders(owner,request.getStatus());
+        long count = orders.countOwnedOrders(owner, request.getStatus(), request.getFrom(), request.getTo());
         long offset = (long)request.getPage() * request.getSize();
         if (offset >= count) return new OrderReadSeed.Page(List.of(),List.of(),request.getPage(),request.getSize(),count);
         List<OrderReadSeed.Header> headers = offset <= Integer.MAX_VALUE
-                ? orders.findOwnedHeaders(owner,request.getStatus(),request.toPageable())
-                : orders.findOwnedHeadersLong(owner,request.getStatus(),offset,request.getSize(),request.getSort());
+                ? orders.findOwnedHeaders(owner, request.getStatus(), request.getFrom(), request.getTo(), request.toPageable())
+                : orders.findOwnedHeadersLong(owner, request.getStatus(), request.getFrom(), request.getTo(),
+                        offset, request.getSize(), request.getSort());
         headers=headers.stream().map(this::prepareHeader).toList();
         List<OrderReadSeed.Item> previews = headers.isEmpty() ? List.of()
                 : items.findPreviews(headers.stream().map(OrderReadSeed.Header::getId).toList()).stream().map(this::prepareItem).toList();

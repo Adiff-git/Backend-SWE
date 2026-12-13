@@ -7,6 +7,8 @@ import com.example.demo.order.exception.InvalidOrderRequestException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Validator;
 import java.io.IOException;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -19,7 +21,7 @@ import tools.jackson.core.json.JsonFactory;
 
 @Component @RequiredArgsConstructor
 public class OrderRequestReader {
-    private static final Set<String> LIST_PARAMETERS = Set.of("page","size","status","sort");
+    private static final Set<String> LIST_PARAMETERS = Set.of("page", "size", "status", "sort", "from", "to");
     private final Validator validator;
     private final JsonFactory json = JsonFactory.builder().build();
 
@@ -31,10 +33,18 @@ public class OrderRequestReader {
         }
         try {
             String status = request.getParameter("status");
-            return new OrderListRequest(number(request.getParameter("page"),0),number(request.getParameter("size"),20),
+            String sort = request.getParameter("sort");
+            return new OrderListRequest(number(request.getParameter("page"), 0), number(request.getParameter("size"), 20),
                     status == null ? null : OrderStatus.valueOf(status),
-                    request.getParameter("sort") == null ? "placedAt,desc" : request.getParameter("sort"));
-        } catch (IllegalArgumentException invalid) { throw new InvalidOrderRequestException(); }
+                    sort == null ? "placedAt,desc" : sort,
+                    instant(request.getParameter("from")), instant(request.getParameter("to")));
+        } catch (IllegalArgumentException | DateTimeParseException invalid) {
+            throw new InvalidOrderRequestException();
+        }
+    }
+
+    private static Instant instant(String value) {
+        return value == null ? null : Instant.parse(value);
     }
 
     private int number(String value, int fallback) {

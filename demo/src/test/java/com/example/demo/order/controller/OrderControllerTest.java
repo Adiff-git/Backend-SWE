@@ -8,10 +8,12 @@ import com.example.demo.auth.security.DomainUserDetailsService;
 import com.example.demo.auth.service.AuthSessionService;
 import com.example.demo.common.exception.ApiErrorFactory;
 import com.example.demo.common.identity.CurrentUserIdProvider;
+import com.example.demo.order.dto.request.OrderListRequest;
 import com.example.demo.order.dto.response.OrderPage;
 import com.example.demo.order.exception.OrderNotFoundException;
 import com.example.demo.order.service.OrderService;
 import com.example.demo.user.service.UserService;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -80,7 +82,21 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.totalItems").value(125)).andExpect(jsonPath("$.totalPages").value(2));
     }
 
-    @ParameterizedTest @ValueSource(strings={"page=", "size=0", "size=101", "page=-1", "page=01", "page=2147483648", "page=1&page=1", "status=", "status=shipping", "status=DELIVERED", "status=PENDING&status=SHIPPING", "sort=status,asc", "sort=placedAt,ASC", "ownerId=2"})
+    @Test void listOrders_shouldBindPlacementRangeWithExplicitOffsets() throws Exception {
+        var request = new OrderListRequest(0, 20, null, "placedAt,desc",
+                Instant.parse("2026-12-01T00:00:00Z"), Instant.parse("2026-12-02T00:00:00Z"));
+        when(service.listOrders(1L, request)).thenReturn(new OrderPage(List.of(), 0, 20, 0, 0));
+        mvc.perform(get("/api/me/orders").param("from", "2026-12-01T07:00:00+07:00")
+                .param("to", "2026-12-02T07:00:00+07:00")
+                .with(jwt().authorities(new SimpleGrantedAuthority("MANAGE_ORDER"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(0));
+    }
+
+    @ParameterizedTest @ValueSource(strings={"page=", "size=0", "size=101", "page=-1", "page=01", "page=2147483648", "page=1&page=1", "status=", "status=shipping", "status=DELIVERED", "status=PENDING&status=SHIPPING", "sort=status,asc", "sort=placedAt,ASC", "ownerId=2",
+            "from=", "from=2026-12-01", "to=2026-12-01T00:00:00.000000001Z", "from=0000-01-01T00:00:00Z",
+            "from=2026-12-01T00:00:00Z&from=2026-12-01T00:00:00Z",
+            "from=2026-12-01T00:00:00Z&to=2026-12-01T00:00:00Z",
+            "from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z"})
     void listOrders_shouldRejectInvalidParameters(String query) throws Exception {
         mvc.perform(get("/api/me/orders?"+query).with(jwt().authorities(new SimpleGrantedAuthority("MANAGE_ORDER"))))
                 .andExpect(status().isBadRequest());
