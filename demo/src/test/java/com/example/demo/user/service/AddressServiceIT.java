@@ -20,7 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-@SpringBootTest
+@SpringBootTest(properties = "spring.datasource.url=jdbc:tc:postgresql:17-alpine:///user_profile_address")
 class AddressServiceIT extends PostgresTestSupport {
     @Autowired UserRepository users;
     @Autowired AddressRepository addresses;

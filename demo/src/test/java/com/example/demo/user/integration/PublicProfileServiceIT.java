@@ -7,7 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
-@SpringBootTest
+@SpringBootTest(properties = "spring.datasource.url=jdbc:tc:postgresql:17-alpine:///user_profile_address")
 class PublicProfileServiceIT extends PostgresTestSupport {
     @Autowired UserRepository users;
     @Autowired UserService service;

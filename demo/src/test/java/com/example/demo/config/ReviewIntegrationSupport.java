@@ -13,7 +13,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest @ActiveProfiles("test")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:tc:postgresql:17-alpine:///review_integration")
+@ActiveProfiles("test")
 public abstract class ReviewIntegrationSupport {
     @Autowired protected EntityManager entities;
     @Autowired protected TransactionTemplate transactions;
@@ -33,13 +34,7 @@ public abstract class ReviewIntegrationSupport {
         });
     }
     @AfterEach void cleanReviewFixture() {
-        transactions.executeWithoutResult(status -> {
-        jdbc.update("DELETE FROM product_review_images WHERE review_id IN (SELECT id FROM product_reviews WHERE author_id=?)", purchase.owner());
-        jdbc.update("DELETE FROM product_reviews WHERE author_id=?", purchase.owner());
-        jdbc.update("DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE customer_id IN (?,?))", purchase.owner(), purchase.foreign());
-        jdbc.update("DELETE FROM orders WHERE customer_id IN (?,?)", purchase.owner(), purchase.foreign());
-        jdbc.update("DELETE FROM image_uploads WHERE owner_user_id IN (?,?)", purchase.owner(), purchase.foreign());
-        jdbc.update("DELETE FROM users WHERE id IN (?,?)", purchase.owner(), purchase.foreign());
-        });
+        // This database belongs to the review suite. The order-payment ledger rejects row deletion.
+        jdbc.execute("TRUNCATE TABLE users CASCADE");
     }
 }

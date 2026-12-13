@@ -16,7 +16,8 @@ import java.util.Map;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-@SpringBootTest @AutoConfigureMockMvc
+@SpringBootTest(properties = "spring.datasource.url=jdbc:tc:postgresql:17-alpine:///auth_integration")
+@AutoConfigureMockMvc
 @org.springframework.test.context.ActiveProfiles({"test","identity-test"})
 public abstract class AuthPostgresTestSupport extends PostgresTestSupport {
     @Autowired protected MockMvc mvc;

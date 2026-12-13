@@ -160,7 +160,11 @@ class OrderControllerIT {
         assertThat(body.get("items").size()).isEqualTo(5);
         assertThat(body.get("deliveryAddressSnapshot").asString()).isEqualTo("Historical address");
         assertThat(body.get("completedAt").isNull()).isFalse();
-        assertThat(body.has("payment")).isFalse();
+        JsonNode payment = body.path("payment");
+        assertThat(payment.path("method").asString()).isEqualTo("COD");
+        assertThat(payment.path("status").asString()).isEqualTo("PAID");
+        assertThat(payment.path("paidAt").asString()).isEqualTo(body.path("completedAt").asString());
+        assertThat(payment.has("confirmedBy")).isFalse();
         assertThat(body.has("itemPreview")).isFalse();
         for (Long missing : List.of(foreign,Long.MAX_VALUE)) {
             JsonNode error = json.readTree(mvc.perform(get("/api/me/orders/"+missing).header("Authorization",token))

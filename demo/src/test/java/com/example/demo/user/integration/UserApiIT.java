@@ -6,7 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class UserApiIT extends AuthPostgresTestSupport {
     @Test void updateUser_shouldEnforcePermissionAndRejectMissingImage() throws Exception {
         var p=register("Alice");
-        Long id=users.findAll().getFirst().getId();
+        Long id=users.findByEmailIdentifier("alice@example.com").orElseThrow().getId();
         mvc.perform(put("/api/me").header("Authorization",p.access).contentType("application/json").content("{\"username\":\"Renamed\"}")).andExpect(status().isOk());
         mvc.perform(get("/api/me").header("Authorization",p.access)).andExpect(status().isOk()).andExpect(jsonPath("username").value("Renamed"));
         mvc.perform(put("/api/me").header("Authorization",p.access).contentType("application/json").content("{\"profileImageId\":\"00000000-0000-4000-8000-000000000001\"}")).andExpect(status().isNotFound());
