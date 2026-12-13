@@ -6,5 +6,6 @@ public interface AuthTransactionService {
     AuthOutcome refresh(String refreshToken);
     AuthOutcome logout(String refreshToken);
     AuthOutcome changePassword(Long owner,UUID sessionId,String currentPassword,String newPassword);
+    AuthOutcome deactivateAccount(Long owner,UUID sessionId,String currentPassword);
     void cleanupOwner(Long owner,Instant deadline);
 }

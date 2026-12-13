@@ -101,6 +101,9 @@ public class PaymentSessionRepository {
     public void orderCreated(long id, long orderId, Instant paidAt, Instant now) {
         update("UPDATE checkout_payment_sessions SET state='ORDER_CREATED', order_id=:order, paid_at=:paid, holds_resolved_at=:now, "
                 + "updated_at=:now WHERE id=:id", id, now, "order", orderId, "paid", Timestamp.from(paidAt));
+        // The order's payment record was created PAID at placement; point it at the session and the provider's capture time.
+        jdbc.sql("UPDATE order_payments SET payment_session_id=:id, paid_at=:paid WHERE order_id=:order AND status='PAID'")
+                .param("id", id).param("order", orderId).param("paid", Timestamp.from(paidAt)).update();
     }
 
     public void transition(long id, String state, Instant now) {

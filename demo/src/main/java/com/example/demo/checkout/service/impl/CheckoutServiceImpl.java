@@ -60,6 +60,11 @@ public class CheckoutServiceImpl implements CheckoutService {
     private final OrderCreationService orders;
     private final com.example.demo.inventory.service.InventoryService inventory;
     private final CheckoutValidator validator;
+    private static java.util.Map<java.util.UUID,java.math.BigInteger> productTotals(CheckoutCalculation calculation) {
+        java.util.Map<java.util.UUID,java.math.BigInteger> totals = new java.util.HashMap<>();
+        calculation.getLines().forEach(line -> totals.merge(line.getState().getProductId(), line.getLineTotal(), BigInteger::add));
+        return totals;
+    }
     private final CheckoutCalculator calculator;
     private final CheckoutConverter converter;
     private final Clock clock;
@@ -132,7 +137,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         CheckoutCalculation calculation = calculator.calculate(included,states);
         com.example.demo.voucher.dto.response.CheckoutVoucherQuote voucher = seed.getSelectedEntitlementId()==null
                 ? new com.example.demo.voucher.dto.response.CheckoutVoucherQuote(owner,null,calculation.getTotal(),at,null)
-                : vouchers.lockCheckoutVoucher(owner,seed.getSelectedEntitlementId(),calculation.getTotal(),at);
+                : vouchers.lockCheckoutVoucher(owner,seed.getSelectedEntitlementId(),calculation.getTotal(),productTotals(calculation),at);
         List<CreateOrderCommand.Item> items = calculation.getLines().stream().map(line -> new CreateOrderCommand.Item(
                 line.getRow().getId(),line.getState().getProductId(),line.getState().getVariantId(),line.getState().getProductName(),
                 line.getState().getSku(),line.getState().getOptions(),line.getRow().getQuantity(),line.getUnitPrice(),line.getLineTotal(),line.getState().getPricing())).toList();

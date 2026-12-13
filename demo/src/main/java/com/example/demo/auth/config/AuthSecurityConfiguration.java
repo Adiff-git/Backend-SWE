@@ -123,6 +123,7 @@ public class AuthSecurityConfiguration {
                 .requestMatchers("/api/me/addresses","/api/me/addresses/**").hasAuthority("MANAGE_ADDRESS")
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/users/*").authenticated()
                 .requestMatchers(org.springframework.http.HttpMethod.PUT,"/api/auth/password").authenticated()
+                .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/auth/account/deactivate").authenticated()
                 .anyRequest().denyAll())
         .oauth2ResourceServer(o->o.bearerTokenResolver(resolver).authenticationEntryPoint(entry).accessDeniedHandler(denied).jwt(jwt->jwt.jwtAuthenticationConverter(converter)));
         return http.build();

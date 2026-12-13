@@ -26,4 +26,6 @@ public class AdminVoucherDefinition {
     @NotNull Boolean enabled;
     /** When true, customers may add this voucher to their wallet by entering its code. */
     @NotNull Boolean claimableByCode;
+    /** Optional. When null the voucher applies to all products; otherwise only to products in this category. */
+    java.util.UUID categoryId;
 }

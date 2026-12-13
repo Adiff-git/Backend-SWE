@@ -45,6 +45,11 @@ public class AuthController {
         auth.changePassword(identity.getCurrentUserId(),UUID.fromString(jwt.getClaimAsString("sid")),request.getCurrentPassword(),request.getNewPassword());
         return ResponseEntity.noContent().build();
     }
+    /** Soft delete: the account is set INACTIVE and every session is signed out. */
+    @PostMapping(value="/account/deactivate",consumes="application/json") public ResponseEntity<Void> deactivate(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody com.example.demo.auth.dto.request.DeactivateAccountRequest request) {
+        auth.deactivateAccount(identity.getCurrentUserId(),UUID.fromString(jwt.getClaimAsString("sid")),request.getCurrentPassword());
+        return ResponseEntity.noContent().header("Cache-Control","no-store").build();
+    }
     private ResponseEntity<TokenResponse> response(int status,IssuedTokens tokens) {
         return ResponseEntity.status(status).header("Authorization","Bearer "+tokens.getAccessToken()).header("Cache-Control","no-store").body(converter.toResponse(tokens));
     }

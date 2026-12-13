@@ -36,6 +36,7 @@ public class OrderServiceImpl implements OrderService {
     private final com.example.demo.inventory.service.InventoryService inventory;
     private final com.example.demo.points.service.PointWalletService wallet;
     private final com.example.demo.order.repository.OrderCancellationRequestRepository cancellations;
+    private final com.example.demo.order.repository.OrderPaymentRepository payments;
     @Value("${order.lock-timeout-ms:5000}")
     private long lockTimeoutMs = 5000;
 
@@ -45,12 +46,14 @@ public class OrderServiceImpl implements OrderService {
 
     @Override public OrderPage listOrders(Long owner, OrderListRequest request) {
         OrderReadSeed.Page seed = reads.getOrderPageSeed(owner,request);
-        return converter.toPage(seed,imageUrls(seed.getPreviews()));
+        var statuses = payments.statuses(seed.getHeaders().stream().map(OrderReadSeed.Header::getId).toList());
+        return converter.toPage(seed,imageUrls(seed.getPreviews()),statuses);
     }
 
     @Override public OrderDetailResponse getOrder(Long owner, Long id) {
         OrderReadSeed.Detail seed = reads.getOrderSeed(owner,id);
-        OrderDetailResponse detail = converter.toDetail(seed,imageUrls(seed.getItems()));
+        OrderDetailResponse detail = converter.toDetail(seed,imageUrls(seed.getItems()))
+                .withPayment(payments.find(id).map(com.example.demo.order.dto.response.OrderPaymentResponse::withoutAdmin).orElse(null));
         if (cancellations.paymentCode(id).filter("VNPAY"::equals).isEmpty()) return detail;
         // A paid order shows its latest cancellation request and, once refunded, the credited amount.
         var request = cancellations.findLatest(id).map(com.example.demo.order.dto.response.CancellationRequestResponse::withoutAdmin).orElse(null);

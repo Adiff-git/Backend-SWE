@@ -30,4 +30,6 @@ public class Voucher {
     @Column(name = "global_usage_limit") private Long globalUsageLimit;
     @Column(name = "per_customer_usage_limit") private Long perCustomerUsageLimit;
     @Column(name = "redeemed_count") private long redeemedCount;
+    /** Null means the voucher applies to every product. */
+    @Column(name = "category_id") private java.util.UUID categoryId;
 }

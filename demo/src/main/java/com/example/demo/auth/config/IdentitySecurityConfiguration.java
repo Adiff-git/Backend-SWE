@@ -19,8 +19,8 @@ public class IdentitySecurityConfiguration {
     @Bean @Order(-3)
     public SecurityFilterChain registrationChain(HttpSecurity http,IdentityProperties properties) throws Exception {
         common(http,properties);
-        http.securityMatcher("/api/auth/register","/api/auth/registration-verifications/confirm","/api/auth/registration-verifications/resend")
-            .authorizeHttpRequests(a->a.requestMatchers(HttpMethod.POST,"/api/auth/register","/api/auth/registration-verifications/confirm","/api/auth/registration-verifications/resend").permitAll().anyRequest().denyAll());
+        http.securityMatcher("/api/auth/register","/api/auth/registration-verifications/confirm","/api/auth/registration-verifications/resend","/api/auth/password-reset","/api/auth/password-reset/request")
+            .authorizeHttpRequests(a->a.requestMatchers(HttpMethod.POST,"/api/auth/register","/api/auth/registration-verifications/confirm","/api/auth/registration-verifications/resend","/api/auth/password-reset","/api/auth/password-reset/request").permitAll().anyRequest().denyAll());
         return http.build();
     }
     @Bean @Order(-2)

@@ -99,6 +99,19 @@ public class UserServiceImpl implements UserService {
         if(!repository.findAuthorities(user.getId()).contains("ROLE_USER"))throw new IllegalStateException("Default role is unavailable");
         return user.getId();
     }
+    @Transactional public void deactivateAccount(Long id) {
+        User user=getUserEntityForUpdate(id);
+        user.setAccountStatus(com.example.demo.user.enums.AccountStatus.INACTIVE);
+        user.setDeactivatedAt(java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+        repository.flush();
+    }
+    @Transactional public void reactivateAccount(Long id) {
+        User user=getUserEntityForUpdate(id);
+        if(user.getAccountStatus()!=com.example.demo.user.enums.AccountStatus.INACTIVE)return;
+        user.setAccountStatus(com.example.demo.user.enums.AccountStatus.ACTIVE);
+        user.setDeactivatedAt(null);
+        repository.flush();
+    }
     @Transactional public void replaceEncodedPassword(Long id,String encodedPassword) {
         if(encodedPassword==null || !encodedPassword.matches("[$]2[aby][$]10[$][./A-Za-z0-9]{53}"))
         throw new com.example.demo.user.exception.BusinessValidationException("Encoded password required");

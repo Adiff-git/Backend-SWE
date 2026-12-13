@@ -31,6 +31,7 @@ public class AdminOrderService {
     private final OrderConverter converter;
     private final OrderService customerOrders;
     private final OrderCompletionService completion;
+    private final com.example.demo.order.repository.OrderPaymentRepository payments;
     @Value("${order.lock-timeout-ms:5000}")
     private long lockTimeoutMs;
 
@@ -44,7 +45,7 @@ public class AdminOrderService {
         Order order = orders.findById(id).orElseThrow(OrderNotFoundException::new);
         long owner = order.getCustomerId();
         return new Detail(queries.findCustomer(owner),
-                converter.toDetail(reads.getOrderSeed(owner, id), Map.of()), queries.findTransitions(id));
+                converter.toDetail(reads.getOrderSeed(owner, id), Map.of()).withPayment(payments.find(id).orElse(null)), queries.findTransitions(id));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -58,6 +59,11 @@ public class AdminOrderService {
             customerOrders.cancelOrder(order.getCustomerId(), id, command.cancellation());
         } else {
             completion.completeOrder(order.getCustomerId(), id);
+            // Completing a COD order is the cash collection. The database marks the payment PAID; this records who confirmed it.
+            if (previous != order.getStatus()) {
+                orders.flush(); // the payment trigger fires on the order update, which must reach the database first
+                payments.confirmCod(id, actor);
+            }
         }
 
         if (previous != order.getStatus()) {

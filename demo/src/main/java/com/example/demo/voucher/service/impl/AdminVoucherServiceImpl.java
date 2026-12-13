@@ -40,6 +40,7 @@ public class AdminVoucherServiceImpl implements AdminVoucherService {
     public AdminVoucherResponse create(JsonNode body) {
         AdminVoucherDefinition definition = fields.read(body, null, false);
         validator.validate(definition);
+        requireCategory(definition);
         try {
             return current(admin.insert(definition), now());
         } catch (DuplicateKeyException failure) {
@@ -76,6 +77,7 @@ public class AdminVoucherServiceImpl implements AdminVoucherService {
             return current(id, at);
         }
         validator.validate(definition);
+        requireCategory(definition);
         try {
             admin.update(id, definition);
         } catch (DuplicateKeyException failure) {
@@ -114,6 +116,12 @@ public class AdminVoucherServiceImpl implements AdminVoucherService {
         if (limit != null && usages.findUsage(id, customer).map(VoucherCustomerUsageRepository.UsageRow::getRedeemedCount)
                 .orElse(0L) >= limit) throw new AdminVoucherException(409, "Customer voucher usage limit reached");
         return new AdminVoucherResponse.Grant(id, admin.issue(id, customer, at));
+    }
+
+    private void requireCategory(AdminVoucherDefinition definition) {
+        if (definition.getCategoryId() != null && !admin.categoryExists(definition.getCategoryId())) {
+            throw new AdminVoucherException(400, "Invalid voucher definition");
+        }
     }
 
     private Instant now() {

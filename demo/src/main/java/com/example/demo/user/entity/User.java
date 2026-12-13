@@ -31,6 +31,8 @@ public class User {
     private LocalDate dateOfBirth;
     @Column(nullable=false,updatable=false) private Instant joinedAt;
     private UUID profileImageId;
+    /** Set while the account is INACTIVE; a scheduled job purges the account after the retention period. */
+    private Instant deactivatedAt;
     @jakarta.persistence.ManyToMany(fetch=jakarta.persistence.FetchType.LAZY)
     @jakarta.persistence.JoinTable(name="user_roles",joinColumns=@jakarta.persistence.JoinColumn(name="user_id"),inverseJoinColumns=@jakarta.persistence.JoinColumn(name="role_id"))
     private java.util.Set<Role> roles=new java.util.LinkedHashSet<>();
