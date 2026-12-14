@@ -13,7 +13,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:tc:postgresql:17-alpine:///review_integration")
+// Cached Spring contexts can outlive every connection in the pool. Keep the migrated database until JVM exit.
+@SpringBootTest(properties = "spring.datasource.url=jdbc:tc:postgresql:17-alpine:///review_integration?TC_DAEMON=true")
 @ActiveProfiles("test")
 public abstract class ReviewIntegrationSupport {
     @Autowired protected EntityManager entities;
