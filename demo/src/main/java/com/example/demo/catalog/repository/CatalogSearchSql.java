@@ -56,26 +56,51 @@ final class CatalogSearchSql {
                 FROM product_variants v JOIN selected_products p ON p.id=v.product_id WHERE v.enabled=true
             )
             """);
-        List<String> factViews=new ArrayList<>();
+        List<String> factRows=new ArrayList<>();
         int definitionIndex=0;
         for(var d:registry.definitions().values().stream().sorted(Comparator.comparing(SpecificationFilterRegistry.Definition::key)).toList()){
             String n="definition"+definitionIndex++;params.put(n,d.key());
-            String raw="(v.technical_specifications->'values'->:"+n+")";
-            String envelope="v.technical_specifications->'schema_version'='1'::jsonb AND jsonb_typeof(v.technical_specifications->'values')='object'";
-            String num="CASE WHEN "+envelope+" AND jsonb_typeof("+raw+")='object' THEN CASE WHEN ("+raw+" - 'value' - 'unit')='{}'::jsonb AND jsonb_typeof("+raw+"->'value')='number' AND "+raw+"->>'unit'="+literal(d.unit())+" THEN ("+raw+"->>'value')::numeric END END";
-            String text="CASE WHEN "+envelope+" AND jsonb_typeof("+raw+")='string' THEN catalog_search_safe_normalize_v2("+raw+"#>>'{}') END";
+            String raw="(ctx.vals->:"+n+")";
+            String num="CASE WHEN jsonb_typeof("+raw+")='object' AND ("+raw+" - 'value' - 'unit')='{}'::jsonb AND jsonb_typeof("+raw+"->'value')='number' AND "+raw+"->>'unit'="+literal(d.unit())+" THEN ("+raw+"->>'value')::numeric END";
+            String text="CASE WHEN jsonb_typeof("+raw+")='string' THEN catalog_search_safe_normalize_v2("+raw+"#>>'{}') END";
             String numVal=d.type().equals("quantity")?num:"NULL::numeric";
             String txtVal=d.type().equals("text")?text:"NULL::text";
             List<String> families=d.categoryRoots().stream().map(x->literal(x.toLowerCase(Locale.ROOT))).toList();
+            String familyMatch="rc.families && ARRAY["+String.join(",",families)+"]::text[]";
             String quality=switch(d.key()){
-                case "display_diagonal" -> " AND f.amount IS DISTINCT FROM 6088";
-                case "installed_storage_gb" -> " AND NOT(coalesce(f.amount=65,false) AND p.normalized_name ~ '(^|[^[:alnum:]])64[ ]*gb([^[:alnum:]]|$)')";
-                case "display_resolution" -> " AND NOT(coalesce(f.text_value ~ '^1600[ ]*x[ ]*600$',false) AND strpos(p.normalized_name,'16:10')>0)";
+                case "display_diagonal" -> " AND ("+numVal+") IS DISTINCT FROM 6088";
+                case "installed_storage_gb" -> " AND NOT(coalesce(("+numVal+")=65,false) AND p.normalized_name ~ '(^|[^[:alnum:]])64[ ]*gb([^[:alnum:]]|$)')";
+                case "display_resolution" -> " AND NOT(coalesce(("+txtVal+") ~ '^1600[ ]*x[ ]*600$',false) AND strpos(p.normalized_name,'16:10')>0)";
                 default -> "";};
-            factViews.add("SELECT p.id AS product_id,v.id AS variant_id,:"+n+" AS key,f.amount,"+literal(d.unit())+"::text AS unit,f.text_value FROM selected_products p JOIN product_variants v ON v.product_id=p.id CROSS JOIN LATERAL(SELECT "+numVal+" AS amount,"+txtVal+" AS text_value) f WHERE EXISTS(SELECT 1 FROM registry_categories rc WHERE rc.id=p.category_id AND rc.family IN("+String.join(",",families)+")) AND (f.amount IS NOT NULL OR coalesce(f.text_value,'')<>'')"+quality);
+            factRows.add("(:"+n+", "+numVal+", "+literal(d.unit())+"::text, "+txtVal+", ("+familyMatch+quality+"))");
         }
-        sql.append(", safe_facts AS MATERIALIZED (").append(String.join(" UNION ALL ",factViews)).append(")");
+        sql.append("""
+            , category_families AS MATERIALIZED (
+                SELECT id, array_agg(family) AS families FROM registry_categories GROUP BY id
+            ), safe_facts AS MATERIALIZED (
+                SELECT p.id AS product_id, v.id AS variant_id, f.key, f.amount, f.unit, f.text_value
+                FROM selected_products p
+                JOIN category_families rc ON rc.id=p.category_id
+                JOIN product_variants v ON v.product_id=p.id AND v.enabled=true
+                CROSS JOIN LATERAL (SELECT v.technical_specifications->'values' AS vals) ctx
+                CROSS JOIN LATERAL (VALUES
+            """).append(String.join(",",factRows)).append("""
+                ) AS f(key, amount, unit, text_value, ok)
+                WHERE v.technical_specifications->'schema_version'='1'::jsonb
+                  AND jsonb_typeof(v.technical_specifications->'values')='object'
+                  AND f.ok
+                  AND (f.amount IS NOT NULL OR coalesce(f.text_value,'')<>'')
+            )""");
         boolean keyword=c.getKeyword()!=null&&!c.getKeyword().getTokens().isEmpty();
+        if(keyword){
+            sql.append("""
+                , variant_fact_summary AS MATERIALIZED (
+                    SELECT variant_id,
+                           string_agg(coalesce(text_value,'')||chr(10)||coalesce(lower(unit),''), chr(10)) AS all_text,
+                           array_agg(amount) FILTER (WHERE amount IS NOT NULL) AS amounts
+                    FROM safe_facts GROUP BY variant_id
+                )""");
+        }
         List<String> variantConditions=new ArrayList<>();
         if(c.getMinPrice()!=null){variantConditions.add("v.effective_price>=:minPrice");params.put("minPrice",c.getMinPrice());}
         if(c.getMaxPrice()!=null){variantConditions.add("v.effective_price<=:maxPrice");params.put("maxPrice",c.getMaxPrice());}
@@ -103,11 +128,12 @@ final class CatalogSearchSql {
                     +"strpos(p.normalized_name,q.token)>0 OR strpos(p.brand_name,q.token)>0 OR strpos(p.brand_code,q.token)>0 "
                     +"OR strpos(catalog_search_safe_normalize_v2(coalesce(p.description,'')),q.token)>0 "
                     +"OR strpos(catalog_search_safe_normalize_v2(coalesce(v.sku,'')),q.token)>0 "
-                    +"OR EXISTS(SELECT 1 FROM safe_facts f WHERE f.variant_id=v.id AND (strpos(f.text_value,q.token)>0 OR f.amount=q.numeric_value OR lower(f.unit)=q.token))"
+                    +"OR (vfs.variant_id IS NOT NULL AND (strpos(vfs.all_text,q.token)>0 OR (q.numeric_value IS NOT NULL AND vfs.amounts IS NOT NULL AND q.numeric_value = ANY(vfs.amounts))))"
                     +fuzzyCandidate+"))");
         }
         String unsupported=support.isEmpty()?"false":"EXISTS(SELECT 1 FROM categories WHERE id=:category) AND NOT EXISTS(SELECT 1 FROM category_scope cs WHERE "+String.join(" AND ",support)+")";
-        sql.append(", validation AS(SELECT ").append(unsupported).append(" AS unsupported),eligible_base AS MATERIALIZED(SELECT p.id AS product_id,v.id AS variant_id,v.effective_price AS display_amount,p.normalized_name FROM selected_products p JOIN priced_variants v ON v.product_id=p.id");
+        sql.append(", validation AS(SELECT ").append(unsupported).append(" AS unsupported),eligible_base AS MATERIALIZED(SELECT p.id AS product_id,v.id AS variant_id,v.effective_price AS display_amount,p.normalized_name FROM selected_products p JOIN priced_variants v ON v.product_id=p.id")
+                .append(keyword?" LEFT JOIN variant_fact_summary vfs ON vfs.variant_id=v.id":"");
         if(!variantConditions.isEmpty()){sql.append(" WHERE ").append(String.join(" AND ",variantConditions));}sql.append(")");
         if(keyword){
             params.put("phrase",c.getKeyword().getOriginalNormalized());params.put("phraseLength",c.getKeyword().getSequence().size());if(fuzzy){params.put("threshold",threshold);}
@@ -129,11 +155,15 @@ final class CatalogSearchSql {
                     WHERE EXISTS(SELECT 1 FROM eligible_base e WHERE e.product_id=p.id)
                     UNION ALL SELECT v.product_id,v.id,catalog_search_safe_normalize_v2(v.sku),6,false,'',NULL::text[]
                         FROM product_variants v JOIN eligible_base e ON e.variant_id=v.id
-                    UNION ALL SELECT f.product_id,f.variant_id,f.text_value,3,false,'',NULL::text[] FROM safe_facts f WHERE f.text_value IS NOT NULL
-                    UNION ALL SELECT f.product_id,f.variant_id,trim_scale(f.amount)::text||' '||lower(f.unit),0,false,'',NULL::text[] FROM safe_facts f WHERE f.amount IS NOT NULL
+                    UNION ALL SELECT f.product_id,f.variant_id,f.text_value,3,false,'',NULL::text[]
+                        FROM safe_facts f JOIN eligible_base e ON e.variant_id=f.variant_id WHERE f.text_value IS NOT NULL
+                    UNION ALL SELECT f.product_id,f.variant_id,trim_scale(f.amount)::text||' '||lower(f.unit),0,false,'',NULL::text[]
+                        FROM safe_facts f JOIN eligible_base e ON e.variant_id=f.variant_id WHERE f.amount IS NOT NULL
                 ),field_tokens AS MATERIALIZED (
                     SELECT f.*,coalesce(f.cached_tokens,ARRAY(SELECT t.token FROM catalog_search_tokens_v1(f.view) WITH ORDINALITY t(token,protected,pos) ORDER BY pos)) AS tokens
-                    FROM field_views f WHERE f.source<>0 AND f.view<>'' AND EXISTS(SELECT 1 FROM eligible_base e WHERE e.product_id=f.product_id)
+                    FROM field_views f WHERE f.source<>0 AND f.view<>''
+                      AND (f.fuzzy OR EXISTS(SELECT 1 FROM query_tokens q WHERE strpos(f.view,q.token)>0))
+                      AND EXISTS(SELECT 1 FROM eligible_base e WHERE e.product_id=f.product_id)
                 ),word_views AS MATERIALIZED (
                     SELECT f.product_id,f.variant_id,f.source,f.fuzzy,w.token,
                         CASE WHEN f.fuzzy THEN ' '||f.context_prefix||' '||array_to_string(f.tokens,' ')||' ' ELSE '' END AS context_tokens
@@ -150,7 +180,8 @@ final class CatalogSearchSql {
             sql.append("""
                 ,all_hits AS MATERIALIZED (
                     SELECT * FROM word_hits WHERE class>0
-                    UNION ALL SELECT f.product_id,f.variant_id,q.idx,3,4,0 FROM safe_facts f CROSS JOIN query_tokens q
+                    UNION ALL SELECT f.product_id,f.variant_id,q.idx,3,4,0
+                        FROM safe_facts f JOIN eligible_base e ON e.variant_id=f.variant_id CROSS JOIN query_tokens q
                         WHERE f.amount IS NOT NULL AND (f.amount=q.numeric_value OR lower(f.unit)=q.token)
                 ),best_hits AS MATERIALIZED (
                     SELECT DISTINCT ON(e.product_id,e.variant_id,h.idx) e.product_id,e.variant_id,e.display_amount,e.normalized_name,h.idx,h.class,h.source,
