@@ -25,6 +25,7 @@ import com.example.demo.store.repository.HomepageFeaturedProductRepository;
 import com.example.demo.store.repository.StoreBranchRepository;
 import com.example.demo.store.repository.StoreSettingsRepository;
 import com.example.demo.store.repository.StoreSettingsRevisionRepository;
+import com.example.demo.store.service.StorePaymentMethodPort;
 import com.example.demo.store.service.StoreSettingsService;
 import com.example.demo.store.validator.StoreSettingsValidator;
 import jakarta.validation.ConstraintViolation;
@@ -69,6 +70,7 @@ public class StoreSettingsServiceImpl implements StoreSettingsService {
     private final ProductCatalogService catalog;
     private final MediaService media;
     private final RecommendationHydrator hydrator;
+    private final StorePaymentMethodPort paymentMethods;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
@@ -76,7 +78,7 @@ public class StoreSettingsServiceImpl implements StoreSettingsService {
     public StoreSettingsResponse.Admin getAdminSettings() {
         Snapshot saved = load();
         return converter.toAdmin(saved.settings(), saved.branches(), saved.banners(), saved.featured(),
-                imageUrls(saved.banners()), products(saved.featured()));
+                imageUrls(saved.banners()), products(saved.featured()), saved.paymentMethods());
     }
 
     /**
@@ -105,9 +107,27 @@ public class StoreSettingsServiceImpl implements StoreSettingsService {
             branches.saveAll(converter.toBranches(request.branches()));
             banners.saveAll(converter.toBanners(request.banners()));
             featured.saveAll(converter.toFeatured(request.featuredProductIds()));
-            locked.apply(request.store().name(), request.store().hotline(), request.store().email(), actorUserId, now);
+            if (request.paymentMethods() != null) {
+                Map<String, Boolean> updates = new LinkedHashMap<>();
+                for (StoreSettingsRequest.PaymentMethodToggle pm : request.paymentMethods()) {
+                    updates.put(pm.code(), pm.enabled());
+                }
+                List<String> unknown = paymentMethods.updateActiveFlags(updates);
+                if (!unknown.isEmpty()) {
+                    Map<String, List<String>> errs = new LinkedHashMap<>();
+                    for (int i = 0; i < request.paymentMethods().size(); i++) {
+                        String code = request.paymentMethods().get(i).code();
+                        if (unknown.contains(code)) {
+                            errs.put("paymentMethods[" + i + "].code", List.of("is not a configured payment method"));
+                        }
+                    }
+                    throw new StoreSettingsReferenceException(errs);
+                }
+            }
+            locked.apply(request.store().name(), request.store().hotline(), request.store().email(),
+                    request.shippingFee(), actorUserId, now);
             revisions.save(new StoreSettingsRevision(locked.getVersion(), actorUserId, now,
-                    converter.toSnapshot(locked, request)));
+                    converter.toSnapshot(locked, request, paymentMethods.listAll())));
         });
         log.info("store settings saved actor={} version={}", actorUserId, request.expectedVersion() + 1);
         return getAdminSettings();
@@ -137,14 +157,24 @@ public class StoreSettingsServiceImpl implements StoreSettingsService {
         return converter.toHomepage(visible, imageUrls(visible), products(saved.featured()));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public long getCurrentShippingFee() {
+        return settings.findById(StoreSettings.SINGLETON_ID)
+                .map(StoreSettings::getShippingFee)
+                .orElse(30_000L);
+    }
+
     /** Saved rows read in one short transaction; product cards and image URLs are built afterwards. */
     private Snapshot load() {
         return transactions.execute(status -> new Snapshot(current(), branches.findAllByOrderByDisplayOrderAsc(),
-                banners.findAllByOrderByDisplayOrderAsc(), featured.findAllByOrderByDisplayOrderAsc()));
+                banners.findAllByOrderByDisplayOrderAsc(), featured.findAllByOrderByDisplayOrderAsc(),
+                paymentMethods.listAll()));
     }
 
     private record Snapshot(StoreSettings settings, List<StoreBranch> branches, List<HomepageBanner> banners,
-            List<HomepageFeaturedProduct> featured) {}
+            List<HomepageFeaturedProduct> featured,
+            List<StorePaymentMethodPort.ConfiguredPaymentMethod> paymentMethods) {}
 
     /** The settings row, restored to version 0 if a test or operator removed it. */
     private StoreSettings current() {

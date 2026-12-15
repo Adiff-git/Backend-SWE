@@ -9,10 +9,16 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 class SpecificationFilterRegistryTest {
-    @Test void registry_shouldContainOnlyFourApprovedDefinitions_andNeverSourceCategoryUuids(){
-        var registry=new SpecificationFilterRegistry();assertThat(registry.definitions()).hasSize(4).containsOnlyKeys("display_diagonal","physical_ram","installed_storage_gb","display_resolution");
-        assertThat(registry.definitions().get("display_diagonal").categoryRoots()).containsExactly("Laptop","Tablet");
-        assertThatThrownBy(()->registry.get("battery_capacity_mah")).isInstanceOf(InvalidCatalogRequestException.class);
+    @Test void registry_shouldContainApprovedDefinitions_andNeverSourceCategoryUuids(){
+        var registry=new SpecificationFilterRegistry();
+        assertThat(registry.definitions()).hasSize(11).containsOnlyKeys(
+                "display_diagonal","physical_ram","installed_storage_gb","internal_storage",
+                "battery_capacity_mah","display_resolution","cpu_model","cpu_family",
+                "gpu_model","operating_system","intended_usage");
+        assertThat(registry.definitions().get("display_diagonal").categoryRoots()).containsExactly("Laptop","Tablet","Smartphone");
+        assertThat(registry.definitions().get("cpu_model").categoryRoots()).containsExactly("Laptop","Tablet","Smartphone");
+        assertThat(registry.definitions().get("intended_usage").categoryRoots()).containsExactly("Laptop","Tablet","Smartphone");
+        assertThatThrownBy(()->registry.get("unapproved_spec_key")).isInstanceOf(InvalidCatalogRequestException.class);
     }
     @Test void filters_shouldEnforceTypesUnitsAndCategoryBeforeSql(){
         try(var vf=Validation.buildDefaultValidatorFactory()){

@@ -35,6 +35,7 @@ final class CatalogSearchSql {
         String categoryRoot=c.getCategoryId()==null?"SELECT id FROM categories":"SELECT id FROM categories WHERE id=:category";
         if(c.getCategoryId()!=null){params.put("category",c.getCategoryId());where.add("p.category_id IN(SELECT id FROM category_scope)");}
         if(c.getBrandIds()!=null){params.put("brands",c.getBrandIds());where.add("p.brand_id IN(:brands)");}
+        if(c.isOnSale()){where.add("catalog_active_sale_percentage_v1(discount.percentage,discount.enabled,discount.starts_at,discount.ends_at,CAST(:pricingAt AS TIMESTAMPTZ)) IS NOT NULL");}
         StringBuilder sql=new StringBuilder("""
             WITH RECURSIVE category_scope(id) AS (
             """);
@@ -55,29 +56,55 @@ final class CatalogSearchSql {
                 FROM product_variants v JOIN selected_products p ON p.id=v.product_id WHERE v.enabled=true
             )
             """);
-        List<String> factViews=new ArrayList<>();
+        List<String> factRows=new ArrayList<>();
         int definitionIndex=0;
         for(var d:registry.definitions().values().stream().sorted(Comparator.comparing(SpecificationFilterRegistry.Definition::key)).toList()){
             String n="definition"+definitionIndex++;params.put(n,d.key());
-            String raw="(v.technical_specifications->'values'->:"+n+")";
-            String envelope="v.technical_specifications->'schema_version'='1'::jsonb AND jsonb_typeof(v.technical_specifications->'values')='object'";
-            String num="CASE WHEN "+envelope+" AND jsonb_typeof("+raw+")='object' THEN CASE WHEN ("+raw+" - 'value' - 'unit')='{}'::jsonb AND jsonb_typeof("+raw+"->'value')='number' AND "+raw+"->>'unit'="+literal(d.unit())+" THEN ("+raw+"->>'value')::numeric END END";
-            String text="CASE WHEN "+envelope+" AND jsonb_typeof("+raw+")='string' THEN catalog_search_safe_normalize_v2("+raw+"#>>'{}') END";
+            String raw="(ctx.vals->:"+n+")";
+            String num="CASE WHEN jsonb_typeof("+raw+")='object' AND ("+raw+" - 'value' - 'unit')='{}'::jsonb AND jsonb_typeof("+raw+"->'value')='number' AND "+raw+"->>'unit'="+literal(d.unit())+" THEN ("+raw+"->>'value')::numeric END";
+            String text="CASE WHEN jsonb_typeof("+raw+")='string' THEN catalog_search_safe_normalize_v2("+raw+"#>>'{}') END";
             String numVal=d.type().equals("quantity")?num:"NULL::numeric";
             String txtVal=d.type().equals("text")?text:"NULL::text";
             List<String> families=d.categoryRoots().stream().map(x->literal(x.toLowerCase(Locale.ROOT))).toList();
+            String familyMatch="rc.families && ARRAY["+String.join(",",families)+"]::text[]";
             String quality=switch(d.key()){
-                case "display_diagonal" -> " AND f.amount IS DISTINCT FROM 6088";
-                case "installed_storage_gb" -> " AND NOT(coalesce(f.amount=65,false) AND p.normalized_name ~ '(^|[^[:alnum:]])64[ ]*gb([^[:alnum:]]|$)')";
-                case "display_resolution" -> " AND NOT(coalesce(f.text_value ~ '^1600[ ]*x[ ]*600$',false) AND strpos(p.normalized_name,'16:10')>0)";
+                case "display_diagonal" -> " AND ("+numVal+") IS DISTINCT FROM 6088";
+                case "installed_storage_gb" -> " AND NOT(coalesce(("+numVal+")=65,false) AND p.normalized_name ~ '(^|[^[:alnum:]])64[ ]*gb([^[:alnum:]]|$)')";
+                case "display_resolution" -> " AND NOT(coalesce(("+txtVal+") ~ '^1600[ ]*x[ ]*600$',false) AND strpos(p.normalized_name,'16:10')>0)";
                 default -> "";};
-            factViews.add("SELECT p.id AS product_id,v.id AS variant_id,:"+n+" AS key,f.amount,"+literal(d.unit())+"::text AS unit,f.text_value FROM selected_products p JOIN product_variants v ON v.product_id=p.id CROSS JOIN LATERAL(SELECT "+numVal+" AS amount,"+txtVal+" AS text_value) f WHERE EXISTS(SELECT 1 FROM registry_categories rc WHERE rc.id=p.category_id AND rc.family IN("+String.join(",",families)+")) AND (f.amount IS NOT NULL OR coalesce(f.text_value,'')<>'')"+quality);
+            factRows.add("(:"+n+", "+numVal+", "+literal(d.unit())+"::text, "+txtVal+", ("+familyMatch+quality+"))");
         }
-        sql.append(", safe_facts AS MATERIALIZED (").append(String.join(" UNION ALL ",factViews)).append(")");
+        sql.append("""
+            , category_families AS MATERIALIZED (
+                SELECT id, array_agg(family) AS families FROM registry_categories GROUP BY id
+            ), safe_facts AS MATERIALIZED (
+                SELECT p.id AS product_id, v.id AS variant_id, f.key, f.amount, f.unit, f.text_value
+                FROM selected_products p
+                JOIN category_families rc ON rc.id=p.category_id
+                JOIN product_variants v ON v.product_id=p.id AND v.enabled=true
+                CROSS JOIN LATERAL (SELECT v.technical_specifications->'values' AS vals) ctx
+                CROSS JOIN LATERAL (VALUES
+            """).append(String.join(",",factRows)).append("""
+                ) AS f(key, amount, unit, text_value, ok)
+                WHERE v.technical_specifications->'schema_version'='1'::jsonb
+                  AND jsonb_typeof(v.technical_specifications->'values')='object'
+                  AND f.ok
+                  AND (f.amount IS NOT NULL OR coalesce(f.text_value,'')<>'')
+            )""");
         boolean keyword=c.getKeyword()!=null&&!c.getKeyword().getTokens().isEmpty();
+        if(keyword){
+            sql.append("""
+                , variant_fact_summary AS MATERIALIZED (
+                    SELECT variant_id,
+                           string_agg(coalesce(text_value,'')||chr(10)||coalesce(lower(unit),''), chr(10)) AS all_text,
+                           array_agg(amount) FILTER (WHERE amount IS NOT NULL) AS amounts
+                    FROM safe_facts GROUP BY variant_id
+                )""");
+        }
         List<String> variantConditions=new ArrayList<>();
         if(c.getMinPrice()!=null){variantConditions.add("v.effective_price>=:minPrice");params.put("minPrice",c.getMinPrice());}
         if(c.getMaxPrice()!=null){variantConditions.add("v.effective_price<=:maxPrice");params.put("maxPrice",c.getMaxPrice());}
+        if(c.isInStockOnly()){variantConditions.add("EXISTS(SELECT 1 FROM inventory_balances ib WHERE ib.product_variant_id=v.id AND (ib.stock-ib.reserved)>0)");}
         List<String> support=new ArrayList<>();
         if(c.getSpecificationGroups()!=null){int g=0;
             for(var group:c.getSpecificationGroups()){
@@ -101,11 +128,12 @@ final class CatalogSearchSql {
                     +"strpos(p.normalized_name,q.token)>0 OR strpos(p.brand_name,q.token)>0 OR strpos(p.brand_code,q.token)>0 "
                     +"OR strpos(catalog_search_safe_normalize_v2(coalesce(p.description,'')),q.token)>0 "
                     +"OR strpos(catalog_search_safe_normalize_v2(coalesce(v.sku,'')),q.token)>0 "
-                    +"OR EXISTS(SELECT 1 FROM safe_facts f WHERE f.variant_id=v.id AND (strpos(f.text_value,q.token)>0 OR f.amount=q.numeric_value OR lower(f.unit)=q.token))"
+                    +"OR (vfs.variant_id IS NOT NULL AND (strpos(vfs.all_text,q.token)>0 OR (q.numeric_value IS NOT NULL AND vfs.amounts IS NOT NULL AND q.numeric_value = ANY(vfs.amounts))))"
                     +fuzzyCandidate+"))");
         }
         String unsupported=support.isEmpty()?"false":"EXISTS(SELECT 1 FROM categories WHERE id=:category) AND NOT EXISTS(SELECT 1 FROM category_scope cs WHERE "+String.join(" AND ",support)+")";
-        sql.append(", validation AS(SELECT ").append(unsupported).append(" AS unsupported),eligible_base AS MATERIALIZED(SELECT p.id AS product_id,v.id AS variant_id,v.effective_price AS display_amount,p.normalized_name FROM selected_products p JOIN priced_variants v ON v.product_id=p.id");
+        sql.append(", validation AS(SELECT ").append(unsupported).append(" AS unsupported),eligible_base AS MATERIALIZED(SELECT p.id AS product_id,v.id AS variant_id,v.effective_price AS display_amount,p.normalized_name FROM selected_products p JOIN priced_variants v ON v.product_id=p.id")
+                .append(keyword?" LEFT JOIN variant_fact_summary vfs ON vfs.variant_id=v.id":"");
         if(!variantConditions.isEmpty()){sql.append(" WHERE ").append(String.join(" AND ",variantConditions));}sql.append(")");
         if(keyword){
             params.put("phrase",c.getKeyword().getOriginalNormalized());params.put("phraseLength",c.getKeyword().getSequence().size());if(fuzzy){params.put("threshold",threshold);}
@@ -127,11 +155,15 @@ final class CatalogSearchSql {
                     WHERE EXISTS(SELECT 1 FROM eligible_base e WHERE e.product_id=p.id)
                     UNION ALL SELECT v.product_id,v.id,catalog_search_safe_normalize_v2(v.sku),6,false,'',NULL::text[]
                         FROM product_variants v JOIN eligible_base e ON e.variant_id=v.id
-                    UNION ALL SELECT f.product_id,f.variant_id,f.text_value,3,false,'',NULL::text[] FROM safe_facts f WHERE f.text_value IS NOT NULL
-                    UNION ALL SELECT f.product_id,f.variant_id,trim_scale(f.amount)::text||' '||lower(f.unit),0,false,'',NULL::text[] FROM safe_facts f WHERE f.amount IS NOT NULL
+                    UNION ALL SELECT f.product_id,f.variant_id,f.text_value,3,false,'',NULL::text[]
+                        FROM safe_facts f JOIN eligible_base e ON e.variant_id=f.variant_id WHERE f.text_value IS NOT NULL
+                    UNION ALL SELECT f.product_id,f.variant_id,trim_scale(f.amount)::text||' '||lower(f.unit),0,false,'',NULL::text[]
+                        FROM safe_facts f JOIN eligible_base e ON e.variant_id=f.variant_id WHERE f.amount IS NOT NULL
                 ),field_tokens AS MATERIALIZED (
                     SELECT f.*,coalesce(f.cached_tokens,ARRAY(SELECT t.token FROM catalog_search_tokens_v1(f.view) WITH ORDINALITY t(token,protected,pos) ORDER BY pos)) AS tokens
-                    FROM field_views f WHERE f.source<>0 AND f.view<>'' AND EXISTS(SELECT 1 FROM eligible_base e WHERE e.product_id=f.product_id)
+                    FROM field_views f WHERE f.source<>0 AND f.view<>''
+                      AND (f.fuzzy OR EXISTS(SELECT 1 FROM query_tokens q WHERE strpos(f.view,q.token)>0))
+                      AND EXISTS(SELECT 1 FROM eligible_base e WHERE e.product_id=f.product_id)
                 ),word_views AS MATERIALIZED (
                     SELECT f.product_id,f.variant_id,f.source,f.fuzzy,w.token,
                         CASE WHEN f.fuzzy THEN ' '||f.context_prefix||' '||array_to_string(f.tokens,' ')||' ' ELSE '' END AS context_tokens
@@ -148,7 +180,8 @@ final class CatalogSearchSql {
             sql.append("""
                 ,all_hits AS MATERIALIZED (
                     SELECT * FROM word_hits WHERE class>0
-                    UNION ALL SELECT f.product_id,f.variant_id,q.idx,3,4,0 FROM safe_facts f CROSS JOIN query_tokens q
+                    UNION ALL SELECT f.product_id,f.variant_id,q.idx,3,4,0
+                        FROM safe_facts f JOIN eligible_base e ON e.variant_id=f.variant_id CROSS JOIN query_tokens q
                         WHERE f.amount IS NOT NULL AND (f.amount=q.numeric_value OR lower(f.unit)=q.token)
                 ),best_hits AS MATERIALIZED (
                     SELECT DISTINCT ON(e.product_id,e.variant_id,h.idx) e.product_id,e.variant_id,e.display_amount,e.normalized_name,h.idx,h.class,h.source,
@@ -202,15 +235,58 @@ final class CatalogSearchSql {
                 """);
             return new Statement(fuzzy ? sql.toString() : sql.toString().replace("CASE WHEN w.fuzzy THEN round(similarity(q.token,w.token)::numeric,6) ELSE 0 END", "0::numeric"),params);
         }
+        boolean popularSort = c.getSort() == ProductSearchSort.POPULAR;
+        if (popularSort) {
+            params.put("popularityCutoff", c.getPricingInstant().minus(java.time.Duration.ofDays(c.getPopularityWindowDays())));
+            sql.append("""
+                ,popularity_scores AS (
+                    SELECT sp.id AS product_id,
+                           coalesce(ord.units,0)*10 + coalesce(crt.carts,0)*4 + coalesce(beh.score,0) AS pop_score,
+                           coalesce(ord.units,0) AS pop_units
+                    FROM selected_products sp
+                    LEFT JOIN (
+                        SELECT oi.product_id, sum(oi.quantity::bigint) AS units
+                        FROM order_items oi JOIN orders o ON o.id=oi.order_id
+                        WHERE o.status='COMPLETED' AND o.completed_at>=CAST(:popularityCutoff AS TIMESTAMPTZ)
+                        GROUP BY oi.product_id
+                    ) ord ON ord.product_id=sp.id
+                    LEFT JOIN (
+                        SELECT ci.product_id, count(DISTINCT ci.cart_id) AS carts
+                        FROM cart_items ci
+                        WHERE ci.added_at>=CAST(:popularityCutoff AS TIMESTAMPTZ)
+                        GROUP BY ci.product_id
+                    ) crt ON crt.product_id=sp.id
+                    LEFT JOIN (
+                        SELECT product_id, sum(capped_count * weight) AS score
+                        FROM (
+                            SELECT product_id, event_type,
+                                   least(count(*), 3) AS capped_count,
+                                   CASE event_type WHEN 'WISHLIST_ADD' THEN 3 WHEN 'PRODUCT_CLICK' THEN 2 WHEN 'PRODUCT_VIEW' THEN 1 ELSE 0 END AS weight
+                            FROM user_behavior_events
+                            WHERE product_id IS NOT NULL
+                              AND event_type IN ('WISHLIST_ADD','PRODUCT_CLICK','PRODUCT_VIEW')
+                              AND occurred_at>=CAST(:popularityCutoff AS TIMESTAMPTZ)
+                            GROUP BY customer_id, product_id, event_type
+                        ) per_user
+                        GROUP BY product_id
+                    ) beh ON beh.product_id=sp.id
+                )
+                """);
+        }
         sql.append("""
             ,representatives AS(SELECT DISTINCT ON(product_id) product_id,variant_id,display_amount FROM ranked_variants ORDER BY product_id,display_amount ASC NULLS LAST,variant_id ASC NULLS LAST),
             range_maxima AS(SELECT DISTINCT ON(product_id) product_id,variant_id,display_amount FROM ranked_variants
                 WHERE variant_id IS NOT NULL AND display_amount IS NOT NULL ORDER BY product_id,display_amount DESC,variant_id ASC),
             best_ranks AS(SELECT DISTINCT ON(product_id) product_id,tier,class_sum,source_sum,similarity_sum FROM ranked_variants ORDER BY product_id,tier DESC,class_sum DESC,source_sum DESC,similarity_sum DESC),
-            reduced AS(SELECT r.*,p.normalized_name,b.tier,b.class_sum,b.source_sum,b.similarity_sum FROM representatives r JOIN best_ranks b USING(product_id) JOIN selected_products p ON p.id=r.product_id),
+            reduced AS(SELECT r.*,p.normalized_name,b.tier,b.class_sum,b.source_sum,b.similarity_sum"""
+                + (popularSort ? ",coalesce(ps.pop_score,0) AS pop_score,coalesce(ps.pop_units,0) AS pop_units" : "")
+                + " FROM representatives r JOIN best_ranks b USING(product_id) JOIN selected_products p ON p.id=r.product_id"
+                + (popularSort ? " LEFT JOIN popularity_scores ps ON ps.product_id=r.product_id" : "")
+                + """
+            ),
             totals AS(SELECT count(*) AS total FROM reduced),candidate_page AS(SELECT * FROM reduced ORDER BY
             """);
-        ProductSearchSort sort=c.getSort();String order=sort==null?(keyword?"tier DESC,class_sum DESC,source_sum DESC,similarity_sum DESC,product_id ASC":"product_id ASC"):switch(sort){case RELEVANCE->"tier DESC,class_sum DESC,source_sum DESC,similarity_sum DESC,product_id ASC";case PRICE_ASC->"display_amount ASC NULLS LAST,product_id ASC";case PRICE_DESC->"display_amount DESC NULLS LAST,product_id ASC";case NAME_ASC->"normalized_name COLLATE \"C\" ASC,product_id ASC";case NAME_DESC->"normalized_name COLLATE \"C\" DESC,product_id ASC";};
+        ProductSearchSort sort=c.getSort();String order=sort==null?(keyword?"tier DESC,class_sum DESC,source_sum DESC,similarity_sum DESC,product_id ASC":"product_id ASC"):switch(sort){case RELEVANCE->"tier DESC,class_sum DESC,source_sum DESC,similarity_sum DESC,product_id ASC";case POPULAR->"pop_score DESC,pop_units DESC,product_id ASC";case PRICE_ASC->"display_amount ASC NULLS LAST,product_id ASC";case PRICE_DESC->"display_amount DESC NULLS LAST,product_id ASC";case NAME_ASC->"normalized_name COLLATE \"C\" ASC,product_id ASC";case NAME_DESC->"normalized_name COLLATE \"C\" DESC,product_id ASC";};
         params.put("size",c.getSize());params.put("offset",(long)c.getPage()*c.getSize());
         sql.append(order).append(" LIMIT :size OFFSET :offset) SELECT p.product_id,p.variant_id,p.display_amount,t.total,v.unsupported, representative.base_price,representative.base_price-p.display_amount, catalog_active_sale_percentage_v1(discount.percentage,discount.enabled,discount.starts_at,discount.ends_at,CAST(:pricingAt AS TIMESTAMPTZ)), discount.starts_at,discount.ends_at,mx.variant_id AS maximum_variant_id,mx.display_amount AS maximum_amount,maximum.base_price,maximum.base_price-mx.display_amount FROM totals t CROSS JOIN validation v LEFT JOIN candidate_page p ON true LEFT JOIN product_variants representative ON representative.id=p.variant_id LEFT JOIN products parent ON parent.id=p.product_id LEFT JOIN direct_discounts discount ON discount.id=parent.direct_discount_id LEFT JOIN range_maxima mx ON mx.product_id=p.product_id LEFT JOIN product_variants maximum ON maximum.id=mx.variant_id ORDER BY ").append(order);
         return new Statement(fuzzy ? sql.toString() : sql.toString().replace("CASE WHEN w.fuzzy THEN round(similarity(q.token,w.token)::numeric,6) ELSE 0 END", "0::numeric"),params);

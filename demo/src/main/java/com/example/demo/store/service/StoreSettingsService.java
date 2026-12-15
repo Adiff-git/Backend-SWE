@@ -18,4 +18,7 @@ public interface StoreSettingsService {
 
     /** Public homepage: banners visible now and featured products still published. */
     StoreSettingsResponse.Homepage getHomepage();
+
+    /** Current configured flat shipping fee in VND. */
+    long getCurrentShippingFee();
 }

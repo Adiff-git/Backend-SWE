@@ -18,12 +18,15 @@ public final class StoreSettingsResponse {
     public record AdminBanner(UUID imageId, String imageUrl, String title, String subtitle, String linkPath,
             boolean active, Instant startsAt, Instant endsAt) {}
 
+    public record PaymentMethod(String code, String name, boolean enabled, boolean integrationAvailable) {}
+
     public record Admin(long version, Instant updatedAt, Long updatedBy, Profile store, List<Branch> branches,
-            List<AdminBanner> banners, List<UUID> featuredProductIds, List<ProductListingItem> featuredProducts) {}
+            List<AdminBanner> banners, List<UUID> featuredProductIds, List<ProductListingItem> featuredProducts,
+            long shippingFee, List<PaymentMethod> paymentMethods) {}
 
     public record PublicBranch(String name, String address, String phone, String openingHours) {}
 
-    public record Storefront(Profile store, List<PublicBranch> branches) {}
+    public record Storefront(Profile store, List<PublicBranch> branches, long shippingFee) {}
 
     public record PublicBanner(String imageUrl, String title, String subtitle, String linkPath) {}
 

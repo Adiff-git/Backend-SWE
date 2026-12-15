@@ -23,4 +23,8 @@ public class ProductSearchCriteria {
     BigInteger maxPrice;
     ProductSearchSort sort;
     List<SpecificationGroup> specificationGroups;
+    boolean inStockOnly;
+    boolean onSale;
+    @Builder.Default
+    int popularityWindowDays = 90;
 }

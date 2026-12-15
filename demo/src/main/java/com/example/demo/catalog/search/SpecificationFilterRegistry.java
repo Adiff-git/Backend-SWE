@@ -27,9 +27,14 @@ public final class SpecificationFilterRegistry {
                     || !"specification-registry-v1".equals(root.get("version").asString())) {
                 throw new IllegalStateException("Unapproved specification registry version");
             }
+            Set<String> allowedKeys = Set.of(
+                    "physical_ram", "installed_storage_gb", "internal_storage", "battery_capacity_mah",
+                    "display_diagonal", "display_resolution", "cpu_model", "cpu_family",
+                    "gpu_model", "operating_system", "intended_usage");
+            Set<String> allowedRoots = Set.of("Laptop", "Tablet", "Smartphone");
             for (var d : root.get("definitions")) {
                 String key = d.get("key").asString();
-                if (!Set.of("physical_ram", "installed_storage_gb", "display_diagonal", "display_resolution").contains(key)
+                if (!allowedKeys.contains(key)
                         || !"APPROVED_BY_PROJECT_OWNER".equals(d.get("approval").asString())) {
                     throw new IllegalStateException("Unapproved specification definition");
                 }
@@ -39,14 +44,20 @@ public final class SpecificationFilterRegistry {
                 d.get("operators").forEach(v -> operators.add(v.asString()));
                 String type = d.get("type").asString();
                 String unit = d.get("unit").isNull() ? null : d.get("unit").asString();
-                if (Set.copyOf(categories).size()!=categories.size() || !Set.copyOf(categories).equals(key.equals("display_diagonal") ? Set.of("Laptop", "Tablet") : Set.of("Laptop"))
+                String expectedUnit = switch (key) {
+                    case "display_diagonal" -> "inch";
+                    case "battery_capacity_mah" -> "mAh";
+                    case "physical_ram", "installed_storage_gb", "internal_storage" -> "GB";
+                    default -> null;
+                };
+                boolean expectedText = expectedUnit == null;
+                if (categories.isEmpty()
+                        || Set.copyOf(categories).size() != categories.size()
+                        || !allowedRoots.containsAll(categories)
                         || !d.get("searchable").asBoolean() || !d.get("filterable").asBoolean()
-                        || !Set.of("Laptop", "Tablet").containsAll(categories)
-                        || categories.contains("Tablet") && !key.equals("display_diagonal")
                         || !Set.of("quantity", "text").contains(type)
-                        || key.equals("display_resolution") != type.equals("text")
-                        || !java.util.Objects.equals(unit, key.equals("display_diagonal") ? "inch"
-                                : key.equals("display_resolution") ? null : "GB")
+                        || expectedText != type.equals("text")
+                        || !java.util.Objects.equals(unit, expectedUnit)
                         || !operators.equals(type.equals("text") ? Set.of("eq", "prefix", "contains")
                                 : Set.of("eq", "gt", "gte", "lt", "lte", "between"))
                         || d.get("identifier").asBoolean()) { throw new IllegalStateException("Invalid registry definition"); }
@@ -54,7 +65,7 @@ public final class SpecificationFilterRegistry {
                         d.get("searchable").asBoolean(), d.get("filterable").asBoolean());
                 if (loaded.put(key, definition) != null) { throw new IllegalStateException("Duplicate registry key"); }
             }
-            if (loaded.size() != 4) { throw new IllegalStateException("Incomplete registry"); }
+            if (loaded.size() != allowedKeys.size()) { throw new IllegalStateException("Incomplete registry"); }
         } catch (IOException | RuntimeException exception) { throw new IllegalStateException("Invalid specification registry", exception); }
         definitions = Map.copyOf(loaded);
     }

@@ -178,7 +178,7 @@ class ProductSearchRepositoryIT {
     }
     @Test void specifications_shouldGuardMalformedValuesAndKnownQualityContradictions(){
         var a=seed("Laptop 64GB Storage",null,"a",10,8,laptop);
-        withLegacyFacts(a.variant(),Map.of("schema_version",1,"values",Map.of("installed_storage_gb",Map.of("value",65,"unit","GB"),"physical_ram","16","display_resolution","1600x600","cpu_model","secret-exynos")),() -> {
+        withLegacyFacts(a.variant(),Map.of("schema_version",1,"values",Map.of("installed_storage_gb",Map.of("value",65,"unit","GB"),"physical_ram","16","display_resolution","1600x600","unapproved_internal_spec","secret-exynos")),() -> {
         assertThat(search(Map.of("q",List.of("65 gb"))).getTotalElements()).isZero();
         assertThat(search(Map.of("q",List.of("secret-exynos"))).getTotalElements()).isZero();
         String filters="[{\"key\":\"physical_ram\",\"alternatives\":[{\"op\":\"eq\",\"value\":16,\"unit\":\"GB\"}]}]";
@@ -324,9 +324,9 @@ class ProductSearchRepositoryIT {
         assertThat(search(Map.of("q",List.of("16 GB"))).getTotalElements()).isZero();
         String diagonal="[{\"key\":\"display_diagonal\",\"alternatives\":[{\"op\":\"eq\",\"value\":15.6,\"unit\":\"inch\"}]}]";
         assertThat(search(Map.of("categoryId",List.of(tablet.toString()),"specFilters",List.of(diagonal))).getTotalElements()).isOne();
-        UUID phone=tx.execute(st->{var c=CatalogFixtures.category(em.find(Category.class,laptop));c.setName("Smartphone");em.persist(c);return c.getId();});
-        seed("Smartphone Device",null,"phone-owned",10,16,phone);
-        assertThatThrownBy(()->search(Map.of("categoryId",List.of(phone.toString()),"specFilters",List.of(diagonal)))).isInstanceOf(InvalidCatalogRequestException.class);
+        UUID watch=tx.execute(st->{var c=CatalogFixtures.category(em.find(Category.class,laptop));c.setName("Smartwatch");em.persist(c);return c.getId();});
+        seed("Smartwatch Device",null,"watch-owned",10,16,watch);
+        assertThatThrownBy(()->search(Map.of("categoryId",List.of(watch.toString()),"specFilters",List.of(diagonal)))).isInstanceOf(InvalidCatalogRequestException.class);
         assertThat(search(Map.of("q",List.of("16 GB"))).getTotalElements()).isZero();
         assertThat(search(Map.of("categoryId",List.of(laptop.toString()),"specFilters",List.of(diagonal))).getTotalElements()).isOne();
         assertThat(search(Map.of("categoryId",List.of(laptop.toString()))).getTotalElements()).isEqualTo(2);

@@ -84,6 +84,21 @@ class StoreSettingsRequestReaderTest {
         assertThat(failure.getFieldErrors()).containsOnlyKeys("branches");
     }
 
+    @Test
+    void readsOptionalShippingFeeAndPaymentMethods() {
+        StoreSettingsRequest request = reader.read(bytes("""
+                {"expectedVersion":1,"store":{"name":"Store","hotline":null,"email":null},
+                 "branches":[],"banners":[],"featuredProductIds":[],
+                 "shippingFee":45000,
+                 "paymentMethods":[{"code":"COD","enabled":true},{"code":"VNPAY","enabled":false}]}
+                """));
+
+        assertThat(request.shippingFee()).isEqualTo(45_000L);
+        assertThat(request.paymentMethods()).containsExactly(
+                new StoreSettingsRequest.PaymentMethodToggle("COD", true),
+                new StoreSettingsRequest.PaymentMethodToggle("VNPAY", false));
+    }
+
     private static byte[] bytes(String json) {
         return json.getBytes(StandardCharsets.UTF_8);
     }

@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum ProductSearchSort {
     RELEVANCE("relevance"),
+    POPULAR("popular"),
     PRICE_ASC("price-asc"),
     PRICE_DESC("price-desc"),
     NAME_ASC("name-asc"),

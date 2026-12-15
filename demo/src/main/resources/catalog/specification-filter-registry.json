@@ -1,24 +1,14 @@
 {
   "version": "specification-registry-v1",
-  "approvalReference": "Owner mission;registry-approval.json",
+  "approvalReference": "Owner mission;PA4-UC014-discovery-expansion",
   "documentSchemaVersion": 1,
   "definitions": [
     {
       "key": "display_diagonal",
       "type": "quantity",
       "unit": "inch",
-      "categoryRoots": [
-        "Laptop",
-        "Tablet"
-      ],
-      "operators": [
-        "eq",
-        "gt",
-        "gte",
-        "lt",
-        "lte",
-        "between"
-      ],
+      "categoryRoots": ["Laptop", "Tablet", "Smartphone"],
+      "operators": ["eq", "gt", "gte", "lt", "lte", "between"],
       "searchable": true,
       "filterable": true,
       "identifier": false,
@@ -28,17 +18,8 @@
       "key": "physical_ram",
       "type": "quantity",
       "unit": "GB",
-      "categoryRoots": [
-        "Laptop"
-      ],
-      "operators": [
-        "eq",
-        "gt",
-        "gte",
-        "lt",
-        "lte",
-        "between"
-      ],
+      "categoryRoots": ["Laptop", "Smartphone"],
+      "operators": ["eq", "gt", "gte", "lt", "lte", "between"],
       "searchable": true,
       "filterable": true,
       "identifier": false,
@@ -48,17 +29,30 @@
       "key": "installed_storage_gb",
       "type": "quantity",
       "unit": "GB",
-      "categoryRoots": [
-        "Laptop"
-      ],
-      "operators": [
-        "eq",
-        "gt",
-        "gte",
-        "lt",
-        "lte",
-        "between"
-      ],
+      "categoryRoots": ["Laptop"],
+      "operators": ["eq", "gt", "gte", "lt", "lte", "between"],
+      "searchable": true,
+      "filterable": true,
+      "identifier": false,
+      "approval": "APPROVED_BY_PROJECT_OWNER"
+    },
+    {
+      "key": "internal_storage",
+      "type": "quantity",
+      "unit": "GB",
+      "categoryRoots": ["Smartphone", "Tablet"],
+      "operators": ["eq", "gt", "gte", "lt", "lte", "between"],
+      "searchable": true,
+      "filterable": true,
+      "identifier": false,
+      "approval": "APPROVED_BY_PROJECT_OWNER"
+    },
+    {
+      "key": "battery_capacity_mah",
+      "type": "quantity",
+      "unit": "mAh",
+      "categoryRoots": ["Smartphone", "Tablet"],
+      "operators": ["eq", "gt", "gte", "lt", "lte", "between"],
       "searchable": true,
       "filterable": true,
       "identifier": false,
@@ -68,21 +62,68 @@
       "key": "display_resolution",
       "type": "text",
       "unit": null,
-      "categoryRoots": [
-        "Laptop"
-      ],
-      "operators": [
-        "eq",
-        "prefix",
-        "contains"
-      ],
+      "categoryRoots": ["Laptop", "Tablet", "Smartphone"],
+      "operators": ["eq", "prefix", "contains"],
+      "searchable": true,
+      "filterable": true,
+      "identifier": false,
+      "approval": "APPROVED_BY_PROJECT_OWNER"
+    },
+    {
+      "key": "cpu_model",
+      "type": "text",
+      "unit": null,
+      "categoryRoots": ["Laptop", "Tablet", "Smartphone"],
+      "operators": ["eq", "prefix", "contains"],
+      "searchable": true,
+      "filterable": true,
+      "identifier": false,
+      "approval": "APPROVED_BY_PROJECT_OWNER"
+    },
+    {
+      "key": "cpu_family",
+      "type": "text",
+      "unit": null,
+      "categoryRoots": ["Laptop", "Tablet", "Smartphone"],
+      "operators": ["eq", "prefix", "contains"],
+      "searchable": true,
+      "filterable": true,
+      "identifier": false,
+      "approval": "APPROVED_BY_PROJECT_OWNER"
+    },
+    {
+      "key": "gpu_model",
+      "type": "text",
+      "unit": null,
+      "categoryRoots": ["Laptop"],
+      "operators": ["eq", "prefix", "contains"],
+      "searchable": true,
+      "filterable": true,
+      "identifier": false,
+      "approval": "APPROVED_BY_PROJECT_OWNER"
+    },
+    {
+      "key": "operating_system",
+      "type": "text",
+      "unit": null,
+      "categoryRoots": ["Laptop", "Tablet", "Smartphone"],
+      "operators": ["eq", "prefix", "contains"],
+      "searchable": true,
+      "filterable": true,
+      "identifier": false,
+      "approval": "APPROVED_BY_PROJECT_OWNER"
+    },
+    {
+      "key": "intended_usage",
+      "type": "text",
+      "unit": null,
+      "categoryRoots": ["Laptop", "Tablet", "Smartphone"],
+      "operators": ["eq", "prefix", "contains"],
       "searchable": true,
       "filterable": true,
       "identifier": false,
       "approval": "APPROVED_BY_PROJECT_OWNER"
     }
   ],
-  "deferredKeys": [
-    "battery_capacity_mah"
-  ]
+  "deferredKeys": []
 }

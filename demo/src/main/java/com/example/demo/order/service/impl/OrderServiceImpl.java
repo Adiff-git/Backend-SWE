@@ -37,6 +37,7 @@ public class OrderServiceImpl implements OrderService {
     private final com.example.demo.points.service.PointWalletService wallet;
     private final com.example.demo.order.repository.OrderCancellationRequestRepository cancellations;
     private final com.example.demo.order.repository.OrderPaymentRepository payments;
+    private final com.example.demo.order.repository.AdminOrderQueries adminOrderQueries;
     @Value("${order.lock-timeout-ms:5000}")
     private long lockTimeoutMs = 5000;
 
@@ -54,6 +55,7 @@ public class OrderServiceImpl implements OrderService {
         OrderReadSeed.Detail seed = reads.getOrderSeed(owner,id);
         OrderDetailResponse detail = converter.toDetail(seed,imageUrls(seed.getItems()))
                 .withPayment(payments.find(id).map(com.example.demo.order.dto.response.OrderPaymentResponse::withoutAdmin).orElse(null));
+        detail = detail.withTimeline(OrderTimelineAssembler.assemble(detail, adminOrderQueries.findTransitions(id)));
         if (cancellations.paymentCode(id).filter("VNPAY"::equals).isEmpty()) return detail;
         // A paid order shows its latest cancellation request and, once refunded, the credited amount.
         var request = cancellations.findLatest(id).map(com.example.demo.order.dto.response.CancellationRequestResponse::withoutAdmin).orElse(null);

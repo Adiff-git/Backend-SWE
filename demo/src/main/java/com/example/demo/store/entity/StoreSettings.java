@@ -21,15 +21,17 @@ public class StoreSettings {
     @Column(name = "store_name") private String storeName;
     @Column(name = "hotline") private String hotline;
     @Column(name = "support_email") private String supportEmail;
+    @Column(name = "shipping_fee") private long shippingFee = 30_000L;
     @Column(name = "version") private long version;
     @Column(name = "updated_by") private Long updatedBy;
     @Column(name = "updated_at") private Instant updatedAt;
 
-    /** Applies a validated profile and moves to the next version. */
-    public void apply(String storeName, String hotline, String supportEmail, long actor, Instant at) {
+    /** Applies a validated profile and optional shipping fee, and moves to the next version. */
+    public void apply(String storeName, String hotline, String supportEmail, Long shippingFee, long actor, Instant at) {
         this.storeName = storeName;
         this.hotline = hotline;
         this.supportEmail = supportEmail;
+        if (shippingFee != null) this.shippingFee = shippingFee;
         this.version = version + 1;
         this.updatedBy = actor;
         this.updatedAt = at;

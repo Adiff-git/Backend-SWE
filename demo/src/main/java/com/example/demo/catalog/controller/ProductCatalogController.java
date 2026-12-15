@@ -31,6 +31,26 @@ public class ProductCatalogController {
 		this.parser = new ProductSearchParameterParser(validator);
 	}
 
+	@GetMapping("/popular")
+	public ProductPage listPopularProducts(@RequestParam MultiValueMap<String, String> parameters) {
+		java.util.Set<String> allowed = java.util.Set.of("page", "size", "categoryId", "inStockOnly", "onSale", "windowDays");
+		parameters.forEach((key, values) -> {
+			if (!allowed.contains(key)) {
+				throw new InvalidCatalogRequestException("Unsupported popular product parameter: " + key);
+			}
+		});
+		org.springframework.util.LinkedMultiValueMap<String, String> forwarded = new org.springframework.util.LinkedMultiValueMap<>(parameters);
+		forwarded.set("sort", "popular");
+		if (!forwarded.containsKey("size")) {
+			forwarded.set("size", "12");
+		}
+		var request = parser.parse(forwarded);
+		if (request.getSize() > 50) {
+			throw new InvalidCatalogRequestException("Popular products size must be at most 50");
+		}
+		return service.listProducts(request);
+	}
+
 	@GetMapping("/{id}")
 	public ProductDetail getProduct(@PathVariable String id) {
 		if (!CANONICAL_UUID.matcher(id).matches()) {

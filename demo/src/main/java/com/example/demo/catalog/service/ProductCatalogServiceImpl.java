@@ -127,6 +127,9 @@ public class ProductCatalogServiceImpl implements ProductCatalogService {
 				.brandIds(request.getBrandIds() == null ? null : request.getBrandIds().stream().map(UUID::fromString).toList())
 				.minPrice(request.getMinPrice()).maxPrice(request.getMaxPrice()).sort(request.getSort())
 				.specificationGroups(request.getSpecificationGroups())
+				.inStockOnly(Boolean.TRUE.equals(request.getInStockOnly()))
+				.onSale(Boolean.TRUE.equals(request.getOnSale()))
+				.popularityWindowDays(request.getPopularityWindowDays() == null ? 90 : request.getPopularityWindowDays())
                 .pricingInstant(clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS)).build();
 		ProductCandidatePage candidatePage = products.findPublishedCandidates(criteria);
 		List<UUID> ids = candidatePage.getItems().stream().map(ProductCandidatePage.Candidate::getProductId).toList();
