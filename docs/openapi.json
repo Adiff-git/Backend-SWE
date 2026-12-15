@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Backend-SWE API",
-    "version": "1.3.0",
-    "description": "Source-reviewed API contract for Backend-SWE. Includes customer, admin catalog, inventory, orders, voucher, sharing and OAuth routes. Checkout requires an active payment method, adds fixed shipping, and supports an optional order note. Catalog prices include any active direct discount linked to the product. Bearer requirements describe current application authorities. VND amounts are exact JSON integers."
+    "version": "1.4.0",
+    "description": "Source-reviewed API contract for Backend-SWE covering customer, admin, auth, cart, order, payment, points, catalog and chat operations. Bearer requirements describe current application authorities. VND amounts are exact."
   },
   "servers": [
     {
@@ -97,6 +97,15 @@
     {
       "name": "Store Settings",
       "description": "UC-047 store profile, branches, homepage banners and featured products."
+    },
+    {
+      "name": "Chat"
+    },
+    {
+      "name": "Points"
+    },
+    {
+      "name": "Admin Points"
     }
   ],
   "security": [
@@ -150,7 +159,7 @@
             }
           },
           "400": {
-            "description": "Invalid input",
+            "description": "Invalid input, including an unknown voucher category.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -208,7 +217,8 @@
               }
             }
           }
-        }
+        },
+        "description": "A category-scoped voucher applies to eligible products in that category and its descendants."
       },
       "get": {
         "tags": [
@@ -511,7 +521,7 @@
             }
           },
           "400": {
-            "description": "Invalid input",
+            "description": "Invalid input, including an unknown voucher category.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -574,7 +584,7 @@
             }
           }
         },
-        "description": "Omitted fields are preserved. Only title, description and claimableByCode are editable after issuance or redemption.",
+        "description": "Omitted fields are preserved. Only title, description and claimableByCode are editable after issuance or redemption. A category-scoped voucher applies to eligible products in that category and its descendants.",
         "parameters": [
           {
             "name": "id",
@@ -1097,6 +1107,268 @@
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/users/{userId}/points": {
+      "get": {
+        "tags": [
+          "Admin Points"
+        ],
+        "summary": "Read a customer’s points balance and ledger",
+        "description": "Newest entries first. Use singleton page and size parameters. Their product must fit in a signed 32-bit integer.",
+        "operationId": "getAdminUserPoints",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Customer points and ledger.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPointsView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Required authority is missing.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource does not exist or is unavailable to the caller.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "Positive resource identifier.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Zero-based page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ]
+      }
+    },
+    "/api/admin/users/{userId}/points/cash-out": {
+      "post": {
+        "tags": [
+          "Admin Points"
+        ],
+        "summary": "Record cash handed to a customer",
+        "description": "Deducts points and creates a CASH_OUT entry. An exact retry returns the recorded entry. Insufficient points or a different command with the same key returns 409.",
+        "operationId": "cashOutAdminUserPoints",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recorded cash-out entry.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPointsEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Required authority is missing.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource does not exist or is unavailable to the caller.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with current state.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input violates a business rule.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "Positive resource identifier.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One key scoped to the acting administrator.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amountVnd": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "amountVnd",
+                  "note"
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -1873,7 +2145,422 @@
             }
           }
         },
-        "description": "PENDING or CONFIRMED can be cancelled. SHIPPING can be completed. A valid repeat of the terminal target preserves stock and the first audit. The JSON body limit is 16 KiB."
+        "description": "PENDING or CONFIRMED can be cancelled. SHIPPING can be completed. A valid repeat of the terminal target preserves stock and the first audit. The JSON body limit is 16 KiB. Completing a COD order collects any remaining cash and records the acting administrator. VNPAY cancellation uses the paid-order cancellation request flow. An open request blocks status advancement."
+      }
+    },
+    "/api/admin/order-cancellation-requests": {
+      "get": {
+        "tags": [
+          "Admin Orders"
+        ],
+        "summary": "List paid-order cancellation requests",
+        "description": "Optional exact status filter. Open requests keep the order confirmed and pause fulfillment.",
+        "operationId": "listAdminCancellationRequests",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancellation request page.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancellationRequestPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Required authority is missing.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Zero-based page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Filter by request state.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "REQUESTED",
+                "REJECTED",
+                "REFUNDED"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/api/admin/order-cancellation-requests/{requestId}": {
+      "get": {
+        "tags": [
+          "Admin Orders"
+        ],
+        "summary": "Read a cancellation request",
+        "description": "Includes the order, request reason, and any recorded decision and credited amount.",
+        "operationId": "getAdminCancellationRequest",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancellation request.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancellationRequestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Required authority is missing.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource does not exist or is unavailable to the caller.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "description": "Positive resource identifier.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/api/admin/order-cancellation-requests/{requestId}/approve": {
+      "post": {
+        "tags": [
+          "Admin Orders"
+        ],
+        "summary": "Approve a paid-order cancellation request",
+        "description": "Cancels a confirmed order, releases its reserved stock and credits the paid amount to the customer’s points. Repeating approval returns the original decision.",
+        "operationId": "approveAdminCancellationRequest",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recorded decision.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancellationRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Required authority is missing.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource does not exist or is unavailable to the caller.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with current state.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "description": "Positive resource identifier.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/api/admin/order-cancellation-requests/{requestId}/reject": {
+      "post": {
+        "tags": [
+          "Admin Orders"
+        ],
+        "summary": "Reject a paid-order cancellation request",
+        "description": "Closes the request and allows fulfillment to resume. An omitted, null or blank reason is stored as absent. Repeating rejection returns the original decision.",
+        "operationId": "rejectAdminCancellationRequest",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recorded decision.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancellationRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Required authority is missing.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource does not exist or is unavailable to the caller.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with current state.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "description": "Positive resource identifier.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
       }
     },
     "/api/admin/inventory/variants": {
@@ -2791,6 +3478,232 @@
               "example": {
                 "currentPassword": "Example password 123",
                 "newPassword": "Replacement password 456"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/password-reset/request": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Request a password reset link",
+        "description": "Accepts a valid email and returns the same empty response whether or not an eligible account exists.",
+        "operationId": "requestPasswordReset",
+        "security": [],
+        "responses": {
+          "202": {
+            "description": "Request accepted.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request media type is unsupported.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProblem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/password-reset": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Set a new password with a reset token",
+        "description": "A successful reset consumes the token and revokes all sessions. Sign in again after reset.",
+        "operationId": "resetPassword",
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "Password reset.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request media type is unsupported.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid or expired reset token (RESET_TOKEN_INVALID), or a password-policy violation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProblem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/account/deactivate": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Deactivate the signed-in account",
+        "description": "Requires the current local password. Marks the account inactive and revokes all sessions. Administrators are ineligible.",
+        "operationId": "deactivateAccount",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Account deactivated.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Required authority is missing.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation conflicts with current state.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request media type is unsupported.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeactivateAccountRequest"
               }
             }
           }
@@ -7952,7 +8865,7 @@
         ],
         "operationId": "listOrders",
         "summary": "List owned historical orders",
-        "description": "Only page/size/status/sort singleton parameters; no body. Count-first empty shortcut and bound long offsets preserve large-page metadata. Historical names/SKU/options and first3 distinct rows; no live Voucher repricing.",
+        "description": "Only page/size/status/from/to/sort singleton parameters. Placement and status filters apply before counting and pagination. Count-first empty shortcut and bound long offsets preserve large-page metadata. Historical names/SKU/options and first3 distinct rows; no live Voucher repricing.",
         "security": [
           {
             "bearerAuth": []
@@ -8007,7 +8920,8 @@
                         "voucherId": 801,
                         "code": "WELCOME10",
                         "title": "Ten percent off"
-                      }
+                      },
+                      "paymentStatus": "UNPAID"
                     }
                   ],
                   "page": 0,
@@ -8129,6 +9043,28 @@
             }
           },
           {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Inclusive lower bound on placedAt, with up to microsecond precision.",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "example": "2026-12-01T00:00:00+07:00"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Exclusive upper bound on placedAt, with up to microsecond precision. Must be later than from when both are supplied.",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "example": "2027-01-01T00:00:00+07:00"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -8211,7 +9147,7 @@
                     "currency": "VND"
                   },
                   "payableTotal": {
-                    "amount": 180000,
+                    "amount": 210000,
                     "currency": "VND"
                   },
                   "voucherDiscount": {
@@ -8242,7 +9178,21 @@
                   },
                   "cancelledAt": null,
                   "completedAt": null,
-                  "cancellationReason": null
+                  "cancellationReason": null,
+                  "pointsUsedVnd": 0,
+                  "cashPayableVnd": 210000,
+                  "payment": {
+                    "method": "COD",
+                    "status": "UNPAID",
+                    "amountVnd": 210000,
+                    "pointsUsedVnd": 0
+                  },
+                  "shippingFee": {
+                    "amount": 30000,
+                    "currency": "VND"
+                  },
+                  "paymentMethodId": 1,
+                  "note": null
                 }
               }
             }
@@ -8364,13 +9314,49 @@
         ],
         "operationId": "cancelOrder",
         "summary": "Cancel PENDING or CONFIRMED order idempotently",
-        "description": "Optional body/reason. PENDING and CONFIRMED may cancel; an already-CANCELLED order returns204 without repeating Inventory work. SHIPPING/COMPLETED/FAILED409. On a first cancellation, current clock before placement409; repeated CANCELLED success does not sample Clock. Releases managed reserved quantity only once; legacy orders do not mutate Inventory. Original successful receipt is unchanged. Voucher cancellation-quota policy deferred; no new restoration/reissue action. No query.",
+        "description": "COD or legacy PENDING and CONFIRMED orders cancel immediately; any used points are credited back. A VNPAY order must be CONFIRMED and requires a nonblank reason for a cancellation request. An open request returns 202, and a previously approved and refunded request returns 200. A buyer may submit a new eligible request after rejection. The original receipt remains available.",
         "security": [
           {
             "bearerAuth": []
           }
         ],
         "responses": {
+          "200": {
+            "description": "Previously approved VNPAY cancellation and points credit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerCancellationRequestResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Open VNPAY cancellation request.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerCancellationRequestResponse"
+                }
+              }
+            }
+          },
           "204": {
             "description": "Success without response body.",
             "headers": {
@@ -8556,7 +9542,7 @@
         ],
         "operationId": "listPaymentMethods",
         "summary": "List active checkout payment methods",
-        "description": "Requires MANAGE_CHECKOUT. Methods are ordered by ID. COD is the initial active method.",
+        "description": "Requires MANAGE_CHECKOUT. Lists payment methods marked active in ID order.",
         "security": [
           {
             "bearerAuth": []
@@ -8612,6 +9598,167 @@
         }
       }
     },
+    "/api/me/points": {
+      "get": {
+        "tags": [
+          "Points"
+        ],
+        "summary": "Read your points balance",
+        "description": "One point equals one VND. This route accepts no query parameters or body.",
+        "operationId": "getPointsBalance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Points balance.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PointsBalance"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Required authority is missing.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-authorities": [
+          "MANAGE_CHECKOUT"
+        ]
+      }
+    },
+    "/api/me/points/ledger": {
+      "get": {
+        "tags": [
+          "Points"
+        ],
+        "summary": "Read your points ledger",
+        "description": "Newest entries first. Use singleton page and size parameters. Their product must fit in a signed 32-bit integer.",
+        "operationId": "listPointsLedger",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Points ledger.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerPointsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Required authority is missing.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-authorities": [
+          "MANAGE_CHECKOUT"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Zero-based page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ]
+      }
+    },
     "/api/me/cart/checkout": {
       "post": {
         "tags": [
@@ -8619,15 +9766,63 @@
         ],
         "operationId": "checkout",
         "summary": "Place an order or replay its original successful receipt",
-        "description": "Requires MANAGE_CHECKOUT and a positive addressId and paymentMethodId. Only active payment methods are accepted for new orders. Note is optional and stored on the order. Checkout locks Cart and revalidates selected items and voucher. The 30,000 VND shipping fee is added after any voucher discount. Cart finalTotal excludes shipping. Ineligible lines are skipped, and no eligible items yields 422. The operation atomically creates the order, reserves inventory, redeems any voucher, removes purchased Cart lines and stores an immutable receipt. The idempotency key is bound to address, payment method and note. Retry returns the original 201, while a different command with the same key yields 409. Pre-v4 receipts can be replayed with the same address, the COD ID and no note and retain their original shape.",
+        "description": "Requires MANAGE_CHECKOUT and an active payment method for a new checkout. Shipping is 30,000 VND after the voucher discount. COD creates the order and returns its immutable receipt with 201. VNPAY creates a payment session and holds selected resources until payment resolves. Its session response is 202 while processing and 200 once terminal. The idempotency key binds the address, payment method, normalized note and points to use. An exact replay returns the original receipt or the same payment session with its current state. Changes to the command under the same key return 409.",
         "security": [
           {
             "bearerAuth": []
           }
         ],
         "responses": {
+          "200": {
+            "description": "Existing VNPAY checkout payment session in a terminal state.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentSessionResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "VNPAY checkout payment session awaiting payment or resolution.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentSessionResponse"
+                }
+              }
+            }
+          },
           "201": {
-            "description": "Created.",
+            "description": "COD order created or original COD receipt replayed.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -8853,7 +10048,7 @@
             }
           },
           "409": {
-            "description": "CHECKOUT_IN_PROGRESS for no visible committed receipt while processing; CHECKOUT_KEY_CONFLICT for different address; CHECKOUT_CONFLICT for locking/integrity, or VOUCHER_NOT_APPLICABLE with safe reason. No failed idempotency receipt or partial mutation.",
+            "description": "Idempotency, held cart line, insufficient points, voucher or concurrent checkout conflict.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -8902,7 +10097,7 @@
             }
           },
           "422": {
-            "description": "NO_ELIGIBLE_CHECKOUT_ITEMS with exact skippedItems, or CHECKOUT_AMOUNT_LIMIT when exact aggregate exceeds PostgreSQL NUMERIC supported integer digits (131072). Key remains reusable and no partial mutation.",
+            "description": "Ineligible checkout, invalid points amount or VNPAY cash amount outside 5,000–50,000,000 VND.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -8980,6 +10175,388 @@
             }
           }
         }
+      }
+    },
+    "/api/me/checkout/payments/{paymentId}": {
+      "get": {
+        "tags": [
+          "Checkout"
+        ],
+        "summary": "Read an owned checkout payment session",
+        "description": "Poll for the latest persisted state. An unknown or foreign payment ID returns the same 404.",
+        "operationId": "getCheckoutPayment",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payment session.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Required authority is missing.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource does not exist or is unavailable to the caller.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-authorities": [
+          "MANAGE_CHECKOUT"
+        ],
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "description": "Positive resource identifier.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/api/payments/vnpay/ipn": {
+      "get": {
+        "tags": [
+          "Checkout"
+        ],
+        "summary": "Receive a signed VNPAY payment notification",
+        "description": "Server callback that checks signed provider data, terminal, reference and amount. The acknowledgement reports receipt of evidence separately from the final payment outcome.",
+        "operationId": "receiveVnpayIpn",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Acknowledgement. 00 accepted, 02 duplicate, 01 unknown or mismatched reference or terminal, 04 amount, 97 signature, 99 other processing failure.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "RspCode": {
+                      "type": "string",
+                      "enum": [
+                        "00",
+                        "02",
+                        "01",
+                        "04",
+                        "97",
+                        "99"
+                      ]
+                    },
+                    "Message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "RspCode",
+                    "Message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Callback rate limit exceeded.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "vnp_TxnRef",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vnp_TmnCode",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vnp_Amount",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vnp_ResponseCode",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vnp_TransactionStatus",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vnp_TransactionNo",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vnp_PayDate",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vnp_SecureHash",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/payments/vnpay/return": {
+      "get": {
+        "tags": [
+          "Checkout"
+        ],
+        "summary": "Read the signed VNPAY browser return",
+        "description": "Reports whether the return could be verified. It does not advance payment or order state. Use the authenticated checkout payment endpoint for current status.",
+        "operationId": "readVnpayBrowserReturn",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Read-only return result.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "verified": {
+                      "type": "boolean"
+                    },
+                    "paymentId": {
+                      "type": "integer",
+                      "format": "int64",
+                      "minimum": 1
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "AWAITING_PAYMENT",
+                        "RECONCILING",
+                        "PAYMENT_REVIEW",
+                        "FAILED",
+                        "EXPIRED",
+                        "ORDER_CREATED",
+                        "RECOVERY_CREDITED"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "verified"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Callback rate limit exceeded.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "vnp_TxnRef",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vnp_TmnCode",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vnp_Amount",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vnp_ResponseCode",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vnp_TransactionStatus",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vnp_TransactionNo",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vnp_PayDate",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vnp_SecureHash",
+            "in": "query",
+            "required": false,
+            "description": "Signed VNPAY provider field.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/products/{productId}/reviews": {
@@ -9820,6 +11397,146 @@
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat": {
+      "post": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Ask the shopping assistant",
+        "description": "Guests and signed-in users can ask questions. Send a session ID and completed user/assistant pairs to carry conversation history. The response can include catalog recommendations and actions that require confirmation. History accepts at most 20 messages and 32,000 total text characters.",
+        "operationId": "chat",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Generated answer.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid chat input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatProblem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Invalid shopping assistance response.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Shopping assistance unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatProblem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Shopping assistance timed out.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatProblem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  },
+                  "sessionId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "history": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "user",
+                            "assistant"
+                          ]
+                        },
+                        "content": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "content"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "message"
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -15203,6 +16920,18 @@
             "type": "boolean",
             "default": false,
             "description": "When true, customers may add this voucher to their wallet by entering its code (POST /api/me/vouchers/claims). Defaults to false so privately issued codes stay grant-only."
+          },
+          "categoryId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only orders for products in this category or its descendants contribute to the voucher base. Omit or use null for all categories."
           }
         },
         "required": [
@@ -15314,6 +17043,18 @@
           "claimableByCode": {
             "type": "boolean",
             "description": "Editable even after issuance or redemption."
+          },
+          "categoryId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only orders for products in this category or its descendants contribute to the voucher base. Omit on PATCH to preserve the scope; null clears it."
           }
         },
         "additionalProperties": false,
@@ -16028,7 +17769,7 @@
             "$ref": "#/components/schemas/AdminOrderCustomer"
           },
           "order": {
-            "$ref": "#/components/schemas/OrderDetailResponse"
+            "$ref": "#/components/schemas/AdminOrderDetailOrder"
           },
           "transitions": {
             "type": "array",
@@ -16037,6 +17778,210 @@
             }
           }
         }
+      },
+      "PointsBalance": {
+        "type": "object",
+        "properties": {
+          "balanceVnd": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "balanceVnd"
+        ],
+        "additionalProperties": false
+      },
+      "BuyerPointsEntry": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "ORDER_SPEND",
+              "HOLD_RELEASE",
+              "ORDER_REFUND",
+              "PAYMENT_CREDIT",
+              "CASH_OUT"
+            ]
+          },
+          "amountVnd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "balanceAfterVnd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "paymentId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "type",
+          "amountVnd",
+          "balanceAfterVnd",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminPointsEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ORDER_SPEND",
+              "HOLD_RELEASE",
+              "ORDER_REFUND",
+              "PAYMENT_CREDIT",
+              "CASH_OUT"
+            ]
+          },
+          "amountVnd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "balanceAfterVnd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "paymentId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "adminId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "note": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "amountVnd",
+          "balanceAfterVnd",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "BuyerPointsPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BuyerPointsEntry"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "additionalProperties": false
+      },
+      "AdminPointsPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminPointsEntry"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "additionalProperties": false
+      },
+      "AdminPointsView": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "balanceVnd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ledger": {
+            "$ref": "#/components/schemas/AdminPointsPage"
+          }
+        },
+        "required": [
+          "userId",
+          "balanceVnd",
+          "ledger"
+        ],
+        "additionalProperties": false
       },
       "AdminOrderStatusCommand": {
         "oneOf": [
@@ -16654,6 +18599,55 @@
           "code"
         ],
         "description": "Identity controller/filter ProblemDetail; legacy timestamp/message/path/fieldErrors extensions are not guaranteed."
+      },
+      "PasswordResetRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "additionalProperties": false
+      },
+      "ResetPasswordRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
+          },
+          "newPassword": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "newPassword",
+          "token"
+        ],
+        "additionalProperties": false
+      },
+      "DeactivateAccountRequest": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "currentPassword"
+        ],
+        "additionalProperties": false
       },
       "PendingRegistrationResponse": {
         "type": "object",
@@ -18303,6 +20297,105 @@
           }
         }
       },
+      "ChatResponse": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "catalogVerified": {
+            "type": "boolean"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductListingItem"
+            },
+            "maxItems": 3
+          },
+          "pendingActions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatPendingAction"
+            },
+            "maxItems": 3
+          }
+        },
+        "required": [
+          "requestId",
+          "sessionId",
+          "answer",
+          "catalogVerified",
+          "products",
+          "pendingActions"
+        ],
+        "additionalProperties": false
+      },
+      "ChatPendingAction": {
+        "type": "object",
+        "properties": {
+          "actionType": {
+            "type": "string"
+          },
+          "requiresConfirmation": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "actionType",
+          "requiresConfirmation",
+          "summary",
+          "payload"
+        ],
+        "additionalProperties": false
+      },
+      "ChatProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "requestId"
+        ],
+        "additionalProperties": false
+      },
       "VoucherIneligibilityReason": {
         "type": "string",
         "enum": [
@@ -19083,6 +21176,13 @@
             ],
             "maxLength": 500,
             "description": "Optional customer note, up to 500 Unicode code points."
+          },
+          "pointsToUse": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "default": 0,
+            "description": "Optional whole VND paid with points."
           }
         },
         "required": [
@@ -19349,6 +21449,22 @@
                 "type": "null"
               }
             ]
+          },
+          "paymentStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "UNPAID",
+                  "PAID",
+                  "VOID",
+                  "REFUNDED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -19361,7 +21477,8 @@
           "itemPreview",
           "remainingItemCount",
           "voucherDiscount",
-          "voucher"
+          "voucher",
+          "paymentStatus"
         ],
         "additionalProperties": false,
         "description": "Distinct item row count, first three historical rows and remaining row count. Payable sorts use stored discounted values. Legacy orders add 0/null Voucher fields without rewriting their original amounts."
@@ -19524,6 +21641,27 @@
             ],
             "maxLength": 500,
             "description": "Optional customer note, up to 500 Unicode code points."
+          },
+          "pointsUsedVnd": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "cashPayableVnd": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "cancellationRequest": {
+            "$ref": "#/components/schemas/BuyerCancellationRequestResponse"
+          },
+          "creditedVnd": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "payment": {
+            "$ref": "#/components/schemas/BuyerOrderPaymentResponse"
           }
         },
         "required": [
@@ -19544,7 +21682,420 @@
           "voucher",
           "shippingFee",
           "paymentMethodId",
-          "note"
+          "note",
+          "pointsUsedVnd",
+          "cashPayableVnd"
+        ],
+        "additionalProperties": false
+      },
+      "OrderPaymentResponse": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "COD",
+              "VNPAY"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "UNPAID",
+              "PAID",
+              "VOID",
+              "REFUNDED"
+            ]
+          },
+          "amountVnd": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cash amount in VND. Points are tracked separately."
+          },
+          "pointsUsedVnd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "refundedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paymentId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "confirmedBy": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Administrator who collected COD cash. Present only in the administrator view."
+          }
+        },
+        "required": [
+          "method",
+          "status",
+          "amountVnd",
+          "pointsUsedVnd"
+        ],
+        "additionalProperties": false
+      },
+      "BuyerOrderPaymentResponse": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "COD",
+              "VNPAY"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "UNPAID",
+              "PAID",
+              "VOID",
+              "REFUNDED"
+            ]
+          },
+          "amountVnd": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cash amount in VND. Points are tracked separately."
+          },
+          "pointsUsedVnd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "refundedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paymentId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "method",
+          "status",
+          "amountVnd",
+          "pointsUsedVnd"
+        ],
+        "additionalProperties": false
+      },
+      "CancellationRequestResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "REQUESTED",
+              "REJECTED",
+              "REFUNDED"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rejectionReason": {
+            "type": "string"
+          },
+          "creditedVnd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "decidedByAdminId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Administrator view only."
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "state",
+          "reason",
+          "requestedAt"
+        ],
+        "additionalProperties": false
+      },
+      "BuyerCancellationRequestResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "REQUESTED",
+              "REJECTED",
+              "REFUNDED"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rejectionReason": {
+            "type": "string"
+          },
+          "creditedVnd": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "state",
+          "reason",
+          "requestedAt"
+        ],
+        "additionalProperties": false
+      },
+      "CancellationRequestPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CancellationRequestResponse"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "additionalProperties": false
+      },
+      "AdminOrderDetailOrder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "placedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "recipientNameSnapshot": {
+            "type": "string"
+          },
+          "recipientPhoneSnapshot": {
+            "type": "string"
+          },
+          "deliveryAddressSnapshot": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItemResponse"
+            }
+          },
+          "merchandiseTotal": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "payableTotal": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "cancelledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancellationReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "voucherDiscount": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "voucher": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoucherSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shippingFee": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "currency": {
+                "type": "string",
+                "const": "VND"
+              }
+            },
+            "required": [
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          },
+          "paymentMethodId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "description": "Optional customer note, up to 500 Unicode code points."
+          },
+          "pointsUsedVnd": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "cashPayableVnd": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "cancellationRequest": {
+            "$ref": "#/components/schemas/BuyerCancellationRequestResponse"
+          },
+          "creditedVnd": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "payment": {
+            "$ref": "#/components/schemas/OrderPaymentResponse"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "placedAt",
+          "status",
+          "recipientNameSnapshot",
+          "recipientPhoneSnapshot",
+          "deliveryAddressSnapshot",
+          "items",
+          "merchandiseTotal",
+          "payableTotal",
+          "cancelledAt",
+          "completedAt",
+          "cancellationReason",
+          "voucherDiscount",
+          "voucher",
+          "shippingFee",
+          "paymentMethodId",
+          "note",
+          "pointsUsedVnd",
+          "cashPayableVnd"
         ],
         "additionalProperties": false
       },
@@ -19781,6 +22332,9 @@
               },
               {
                 "$ref": "#/components/schemas/CheckoutOrderReceiptV4"
+              },
+              {
+                "$ref": "#/components/schemas/CheckoutOrderReceiptV5"
               }
             ]
           },
@@ -19796,6 +22350,201 @@
           "skippedItems"
         ],
         "additionalProperties": false
+      },
+      "PaymentSessionResponse": {
+        "type": "object",
+        "properties": {
+          "paymentId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "AWAITING_PAYMENT",
+              "RECONCILING",
+              "PAYMENT_REVIEW",
+              "FAILED",
+              "EXPIRED",
+              "ORDER_CREATED",
+              "RECOVERY_CREDITED"
+            ]
+          },
+          "totalVnd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pointsUsedVnd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "amountVnd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "quotedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paymentUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Hosted payment URL available while awaiting payment before expiry."
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "creditedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "creditedVnd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/CheckoutReceiptResponse",
+            "description": "Present when a finalized receipt is available for the created order."
+          }
+        },
+        "required": [
+          "paymentId",
+          "status",
+          "totalVnd",
+          "pointsUsedVnd",
+          "amountVnd",
+          "quotedAt",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "CheckoutOrderReceiptV5": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "placedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "CONFIRMED"
+            ]
+          },
+          "recipientNameSnapshot": {
+            "type": "string"
+          },
+          "recipientPhoneSnapshot": {
+            "type": "string"
+          },
+          "deliveryAddressSnapshot": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckoutItemReceiptV3"
+            },
+            "minItems": 1
+          },
+          "merchandiseTotal": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "payableTotal": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "voucherDiscount": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "voucher": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoucherSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shippingFee": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "integer",
+                "const": 30000
+              },
+              "currency": {
+                "type": "string",
+                "const": "VND"
+              }
+            },
+            "required": [
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          },
+          "paymentMethodId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "description": "Optional customer note, up to 500 Unicode code points."
+          },
+          "pointsUsedVnd": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "cashPayableVnd": {
+            "$ref": "#/components/schemas/SellingPrice"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "placedAt",
+          "status",
+          "recipientNameSnapshot",
+          "recipientPhoneSnapshot",
+          "deliveryAddressSnapshot",
+          "items",
+          "merchandiseTotal",
+          "payableTotal",
+          "voucherDiscount",
+          "voucher",
+          "shippingFee",
+          "paymentMethodId",
+          "note",
+          "pointsUsedVnd",
+          "cashPayableVnd"
+        ],
+        "additionalProperties": false,
+        "description": "Receipt with a points and cash split for VNPAY or COD with points. VNPAY creates a confirmed order."
       },
       "ReviewContentRequest": {
         "type": "object",
@@ -20609,7 +23358,7 @@
           "note"
         ],
         "additionalProperties": false,
-        "description": "Current receipt. Payable total is merchandise total minus voucher discount plus shipping fee."
+        "description": "COD receipt with shipping and payment method when no points are used. Replay preserves the original receipt."
       },
       "CheckoutOrderReceiptV3": {
         "type": "object",
@@ -22090,39 +24839,15 @@
     }
   },
   "x-source-snapshot": {
-    "date": "2026-11-21",
-    "basis": "Current merged draft/version-1 source at 5585dddd12677a038de1e5645696cc51c6181e88",
-    "controllers": [
-      "AddressController",
-      "AuthController",
-      "BehaviorController",
-      "CartController",
-      "CartVoucherController",
-      "CheckoutController",
-      "EmailVerificationController",
-      "GoogleConnectionController",
-      "GoogleLoginController",
-      "ImageUploadController",
-      "InitialPasswordController",
-      "OrderController",
-      "OrderItemReviewController",
-      "ProductCatalogController",
-      "ProductImageController",
-      "ProductReviewController",
-      "ReauthenticationController",
-      "RecommendationController",
-      "RegistrationVerificationController",
-      "ReviewController",
-      "UserController",
-      "VoucherController",
-      "WishlistController",
-      "AdminStoreSettingsController",
-      "StorefrontController"
-    ],
+    "date": "2026-12-13",
+    "basis": "feature/order-payments with Customer Order History range filtering",
+    "controllerOperations": 135,
     "frameworkRoutes": [
       "GET /oauth2/authorization/google",
-      "GET /login/oauth2/code/google"
-    ]
+      "GET /login/oauth2/code/google",
+      "HEAD /s/{shortCode}"
+    ],
+    "paths": 116
   },
   "x-cors": {
     "default": {
@@ -22134,7 +24859,8 @@
         "*"
       ],
       "exposedHeaders": [
-        "Authorization"
+        "Authorization",
+        "Location"
       ],
       "allowCredentials": false
     },
@@ -22153,11 +24879,11 @@
         "Authorization"
       ],
       "allowCredentials": true,
-      "paths": "Registration public routes, identity profile routes and enabled Google public/provider routes."
+      "paths": "Registration, password reset, identity profile routes and enabled Google public/provider routes."
     },
     "description": "Preflight is handled by security filters, not separate business operations. Unapproved origins may receive framework 403 rather than JSON ProblemDetail. Browser storage PUT/GET also requires storage-specific CORS."
   },
-  "x-runtime-docs-access": "Springdoc is installed, but current anyRequest().denyAll() blocks Swagger UI and /v3/api-docs. This standalone contract does not change runtime access rules.",
+  "x-runtime-docs-access": "GET /v3/api-docs and Swagger UI are public. Conditional identity routes appear in Swagger when enabled.",
   "x-feature-configuration": {
     "registration": "Public register/confirm/resend exist, but return 503 when verification is disabled.",
     "verification": "security.verification.enabled=true",
@@ -22165,14 +24891,11 @@
     "disabled-conditional-controllers": "Identity/Google conditional controllers are absent when disabled; fallback security may reject requests before routing. Do not depend on a disabled-route 404.",
     "frontend": "Coordinate serialized Google initiations, retain PKCE verifier, remove application code from frontend URL before external content; cookies never replace bearer authentication."
   },
-  "x-request-limiting": "No request quotas, cooldowns, failed-proof lockouts, 429 or Retry-After behavior. Proof expiry, single use and supersession are independent of request frequency.",
+  "x-request-limiting": "Password reset applies per-node IP and request-email limits and can return 429. VNPAY callback rate limiting can return 429 with Retry-After.",
   "x-source-review": {
-    "date": "2026-11-21",
-    "commit": "86512d7ab1e0bb262f783c05c0051d6be46b1983",
+    "date": "2026-12-13",
+    "branch": "feature/order-payments",
     "controllerSourceRoot": "demo/src/main/java/com/example/demo",
-    "runtimeAccess": "Swagger UI and /v3/api-docs remain behind deny-all fallback; this is a standalone contract.",
-    "scope": "Source/contract/schema validation only; no application changes or application test run for this documentation update.",
-    "branch": "draft/version-1",
-    "workingTreeFeature": "013-variant-review-sale (uncommitted implementation)"
+    "scope": "Compared all documented methods and paths against Spring MVC and Springdoc with identity features enabled. Verified Google framework routes and implicit HEAD separately from explicit controller methods."
   }
 }

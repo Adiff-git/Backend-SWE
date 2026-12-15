@@ -149,11 +149,11 @@ class VnpayAdmissionIT extends CheckoutIntegrationSupport {
 
         // The single-use entitlement is held, and the held redemption uses the definition's only global slot.
         assertThatThrownBy(() -> transactions.execute(tx -> vouchers.lockCheckoutVoucher(fixture.owner(), ids[1],
-                java.math.BigInteger.valueOf(2_000), Instant.now())))
+                java.math.BigInteger.valueOf(2_000), java.util.Map.of(), Instant.now())))
                 .isInstanceOfSatisfying(com.example.demo.voucher.exception.CheckoutVoucherNotApplicableException.class,
                         e -> assertThat(e.getProperties()).containsEntry("reason", "ENTITLEMENT_UNAVAILABLE"));
         assertThatThrownBy(() -> transactions.execute(tx -> vouchers.lockCheckoutVoucher(fixture.foreign(), ids[2],
-                java.math.BigInteger.valueOf(2_000), Instant.now())))
+                java.math.BigInteger.valueOf(2_000), java.util.Map.of(), Instant.now())))
                 .isInstanceOfSatisfying(com.example.demo.voucher.exception.CheckoutVoucherNotApplicableException.class,
                         e -> assertThat(e.getProperties()).containsEntry("reason", "GLOBAL_USAGE_EXHAUSTED"));
     }

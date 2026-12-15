@@ -27,7 +27,7 @@ abstract class AuthCommandTestSupport {
         tokens=mock(TokenService.class);
         encoder=mock(PasswordEncoder.class);
         manager=mock(AuthenticationManager.class);
-        commands=new AuthTransactionServiceImpl(users,sessions,tokens,new PasswordPolicyValidator(),encoder,manager,Clock.fixed(now,ZoneOffset.UTC));
+        commands=new AuthTransactionServiceImpl(users,sessions,tokens,new PasswordPolicyValidator(),encoder,manager,Clock.fixed(now,ZoneOffset.UTC),mock(com.example.demo.auth.repository.PasswordResetTokenRepository.class));
         session=new AuthenticationSession();
         session.setId(UUID.randomUUID());
         session.setUserId(1L);

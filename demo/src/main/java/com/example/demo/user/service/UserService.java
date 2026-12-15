@@ -17,4 +17,8 @@ public interface UserService {
     void replaceVerifiedEmail(Long id, String email, java.time.Instant verifiedAt);
     void setInitialEncodedPassword(Long id, String encodedPassword);
     void replaceEncodedPassword(Long id,String encodedPassword);
+    /** Soft delete: sets the account status to INACTIVE. The row and its history stay. */
+    void deactivateAccount(Long id);
+    /** Sets an INACTIVE account back to ACTIVE. Called when its owner signs in again. */
+    void reactivateAccount(Long id);
 }

@@ -66,6 +66,10 @@ public class AuthSessionServiceImpl implements AuthSessionService {
     public void revokeForAccountSuspension(Long owner, Instant now) {
         revokeOwnerSessions(owner, now, "ACCOUNT_SUSPENDED");
     }
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void revokeForAccountDeactivation(Long owner, Instant now) {
+        revokeOwnerSessions(owner, now, "ACCOUNT_DEACTIVATED");
+    }
     private void revokeOwnerSessions(Long owner, Instant now, String reason) {
         for (AuthenticationSession session : sessions.findByUserIdOrderById(owner)) session.revoke(now, reason);
         sessions.flush();

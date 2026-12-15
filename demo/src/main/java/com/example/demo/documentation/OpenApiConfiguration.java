@@ -44,12 +44,14 @@ public class OpenApiConfiguration {
             openApi.getPaths().forEach((path, item) -> {
                 boolean authenticatedPath = path.equals("/api/me") || path.startsWith("/api/me/")
                         || path.startsWith("/api/users/") || path.startsWith("/api/admin/")
-                        || path.equals("/api/auth/password") || path.startsWith("/api/image-uploads");
+                        || path.equals("/api/auth/password") || path.equals("/api/auth/account/deactivate")
+                        || path.startsWith("/api/image-uploads");
                 item.readOperationsMap().forEach((method, operation) -> {
-                    boolean sharing = path.equals("/api/products/{productId}/share-link") || path.equals("/s/{shortCode}");
+                    boolean optionalBearer = path.equals("/api/products/{productId}/share-link")
+                            || path.equals("/s/{shortCode}") || path.equals("/api/chat");
                     boolean catalogWrite = path.startsWith("/api/products/") && !path.equals("/api/products/compare")
                             && method != PathItem.HttpMethod.GET;
-                    if (sharing) {
+                    if (optionalBearer) {
                         operation.setSecurity(List.of(new SecurityRequirement(), new SecurityRequirement().addList("bearerAuth")));
                     } else if ((authenticatedPath || catalogWrite) && operation.getSecurity() == null) {
                         operation.addSecurityItem(new SecurityRequirement().addList("bearerAuth"));
@@ -86,6 +88,10 @@ public class OpenApiConfiguration {
             orders.getGet().setParameters(List.of(page(), size(),
                     query("status", new StringSchema()._enum(Arrays.stream(OrderStatus.values()).map(Enum::name).toList()),
                             "Optional order status."),
+                    query("from", new StringSchema().format("date-time").example("2026-12-01T00:00:00+07:00"),
+                            "Inclusive lower bound on placedAt, with up to microsecond precision."),
+                    query("to", new StringSchema().format("date-time").example("2027-01-01T00:00:00+07:00"),
+                            "Exclusive upper bound on placedAt, with up to microsecond precision. Must be later than from when both are supplied."),
                     query("sort", new StringSchema()._enum(OrderListRequest.SORTS.stream().sorted().toList())
                             ._default("placedAt,desc"), "Order sort, followed by ID for stable pagination.")));
         }

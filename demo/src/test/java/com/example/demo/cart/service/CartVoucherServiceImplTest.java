@@ -30,10 +30,10 @@ class CartVoucherServiceImplTest {
     }
     @Test void wallet_shouldPrepareContextBeforeVoucherReadWithoutImagesOrMutation() {
         var at=java.time.Instant.EPOCH;
-        org.mockito.Mockito.when(walletContext.getPricingContext(1L)).thenReturn(new com.example.demo.cart.dto.response.CartWalletContext(java.math.BigInteger.TEN,at));
+        org.mockito.Mockito.when(walletContext.getPricingContext(1L)).thenReturn(new com.example.demo.cart.dto.response.CartWalletContext(java.math.BigInteger.TEN,java.util.Map.of(),at));
         service.getWalletPage(1L,0,20);
         var order=org.mockito.Mockito.inOrder(walletContext,vouchers);
-        order.verify(walletContext).getPricingContext(1L);order.verify(vouchers).getWalletPage(1L,0,20,java.math.BigInteger.TEN,at);
+        order.verify(walletContext).getPricingContext(1L);order.verify(vouchers).getWalletPage(1L,0,20,java.math.BigInteger.TEN,java.util.Map.of(),at);
         verifyNoInteractions(transactions,items,catalog,images);
     }
 }

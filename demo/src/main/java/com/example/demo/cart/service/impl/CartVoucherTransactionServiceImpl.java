@@ -48,7 +48,7 @@ public class CartVoucherTransactionServiceImpl implements CartVoucherTransaction
         Long grant = grantSource.apply(prepared.getPricingInstant());
         // Calculate the merchandise base without evaluating or clearing an old selection.
         CartResponse base = previews.getCartResponse(null, rows, states, false,prepared.getPricingInstant());
-        var quote = vouchers.getPreview(owner, grant, base.getSelectedSubtotal().getAmount(), prepared.getPricingInstant());
+        var quote = vouchers.getPreview(owner, grant, base.getSelectedSubtotal().getAmount(), previews.selectedProductTotals(rows, states), prepared.getPricingInstant());
         if ("VOUCHER_UNAVAILABLE".equals(quote.getReason())) throw new VoucherNotFoundException();
         if (quote.getReason()!=null) throw new VoucherNotApplicableException(quote.getReason());
         if (cart == null) throw new VoucherNotApplicableException("NO_ELIGIBLE_ITEMS");

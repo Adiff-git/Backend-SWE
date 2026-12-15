@@ -156,7 +156,7 @@ class VoucherConcurrencyIT extends CheckoutIntegrationSupport {
             jdbc.update("UPDATE carts SET voucher_entitlement_id=?,voucher_selection_revision=voucher_selection_revision+1 WHERE id=?",retryGrant,fixture.cart());
             retry=attempt(fixture.owner(),fixture.address(),"Personal_retry_123");
         } else {
-            retry=org.assertj.core.api.Assertions.catchThrowable(() -> voucherService.lockCheckoutVoucher(fixture.owner(),retryGrant,java.math.BigInteger.valueOf(2000)));
+            retry=org.assertj.core.api.Assertions.catchThrowable(() -> voucherService.lockCheckoutVoucher(fixture.owner(),retryGrant,java.math.BigInteger.valueOf(2000),java.util.Map.of()));
         }
         assertThat(retry).isInstanceOf(com.example.demo.voucher.exception.CheckoutVoucherNotApplicableException.class);
         assertThat(((com.example.demo.common.exception.ApplicationException)retry).getProperties()).containsEntry("reason",differentGrant ? "CUSTOMER_USAGE_EXHAUSTED" : "ENTITLEMENT_UNAVAILABLE");

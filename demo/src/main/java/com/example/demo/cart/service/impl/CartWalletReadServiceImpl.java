@@ -21,6 +21,6 @@ public class CartWalletReadServiceImpl implements CartWalletReadService {
         var prepared=catalog.preparePricing(rows.stream().map(com.example.demo.cart.entity.CartItem::getProductVariantId).toList(),clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         var states=catalog.getVariantStates(prepared);
         var at=prepared.getPricingInstant();
-        return new com.example.demo.cart.dto.response.CartWalletContext(previews.getCartResponse(null,rows,states,false,at).getSelectedSubtotal().getAmount(),at);
+        return new com.example.demo.cart.dto.response.CartWalletContext(previews.getCartResponse(null,rows,states,false,at).getSelectedSubtotal().getAmount(),previews.selectedProductTotals(rows,states),at);
     }
 }

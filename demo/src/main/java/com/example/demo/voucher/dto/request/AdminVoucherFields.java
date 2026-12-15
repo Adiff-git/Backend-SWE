@@ -16,14 +16,14 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 @lombok.RequiredArgsConstructor
 public class AdminVoucherFields {
-    private static final Set<String> TEXT = Set.of("code", "title", "description", "discountType");
+    private static final Set<String> TEXT = Set.of("code", "title", "description", "discountType", "categoryId");
     private static final Set<String> TIME = Set.of("validFrom", "validUntil");
     private static final Set<String> MONEY = Set.of("discountValue", "minimumSubtotal", "maximumDiscount");
     private static final Set<String> LIMITS = Set.of("globalUsageLimit", "perCustomerUsageLimit");
     private static final Set<String> BOOLEANS = Set.of("enabled", "claimableByCode");
     private static final Set<String> FROZEN_EDITABLE = Set.of("title", "description", "claimableByCode");
     private static final Set<String> NULLABLE = Set.of("description", "validFrom", "validUntil",
-            "maximumDiscount", "globalUsageLimit", "perCustomerUsageLimit");
+            "maximumDiscount", "globalUsageLimit", "perCustomerUsageLimit", "categoryId");
     private static final JsonMapper INPUT = JsonMapper.builder(JsonFactory.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)

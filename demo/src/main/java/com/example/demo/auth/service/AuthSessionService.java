@@ -16,6 +16,7 @@ public interface AuthSessionService {
     void revoke(AuthenticationSession session,Instant now,String reason);
     void revokeForAccountSuspension(Long userId, Instant now);
     void revokeAll(Long userId,Instant now);
+    void revokeForAccountDeactivation(Long userId, Instant now);
     List<Long> findExpiredOwners(Instant deadline,int limit);
     void purgeExpired(Long owner,Instant deadline);
 }

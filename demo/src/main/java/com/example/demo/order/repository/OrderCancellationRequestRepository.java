@@ -74,6 +74,7 @@ public class OrderCancellationRequestRepository {
         if (spec.update() != 1) throw new IllegalStateException("Cancellation request " + id + " is no longer open");
     }
 
+    @io.swagger.v3.oas.annotations.media.Schema(name = "CancellationRequestPage")
     public record Page(List<CancellationRequestResponse> items, int page, int size, long totalElements, long totalPages) {}
 
     public Page page(String state, int page, int size) {

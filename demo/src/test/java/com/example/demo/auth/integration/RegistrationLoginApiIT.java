@@ -33,7 +33,7 @@ class RegistrationLoginApiIT extends AuthPostgresTestSupport {
     @Test void login_shouldHideMissingWrongAndDisabledIdentities() throws Exception {
         register("Alice");
         for(String identifier:java.util.List.of("Alice","unknown","missing@example.com"))mvc.perform(post("/api/auth/login").contentType("application/json").content(json.writeValueAsString(Map.of("identifier",identifier,"password","Wrong password")))).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.message").value("Authentication failed"));
-        jdbc.update("UPDATE users SET account_status='INACTIVE' WHERE username='alice'");
+        jdbc.update("UPDATE users SET account_status='SUSPENDED' WHERE username='alice'");
         mvc.perform(post("/api/auth/login").contentType("application/json").content(json.writeValueAsString(Map.of("identifier","Alice","password","Password 123")))).andExpect(status().isUnauthorized());
     }
     @Test void confirmation_shouldAllowOnlyOneConcurrentCredentialIssue() throws Exception {

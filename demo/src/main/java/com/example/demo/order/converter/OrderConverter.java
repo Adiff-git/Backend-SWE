@@ -22,7 +22,9 @@ public class OrderConverter {
                 order.getCustomerId(), order.getStatus(), order.getPlacedAt(), items.stream().map(item ->
                 new com.example.demo.order.dto.response.OrderInventorySeed.Item(item.getId(), item.getProductVariantId(), item.getQuantity())).toList());
     }
-    public OrderPage toPage(OrderReadSeed.Page seed, Map<UUID,String> urls) {
+    public OrderPage toPage(OrderReadSeed.Page seed, Map<UUID,String> urls) { return toPage(seed, urls, Map.of()); }
+
+    public OrderPage toPage(OrderReadSeed.Page seed, Map<UUID,String> urls, Map<Long,String> paymentStatuses) {
         Map<Long,List<OrderReadSeed.Item>> grouped = seed.getPreviews().stream().collect(Collectors.groupingBy(OrderReadSeed.Item::getOrderId));
         List<OrderSummaryResponse> summaries = seed.getHeaders().stream().map(header -> {
             List<OrderReadSeed.Item> rows = grouped.getOrDefault(header.getId(),List.of());
@@ -31,7 +33,7 @@ public class OrderConverter {
                     money(header.getPayableTotal()),count,rows.stream().map(row -> new OrderItemPreview(row.getId(),
                     row.getProductNameSnapshot(),row.getVariantSkuSnapshot(),row.getVariantOptionsSnapshot(),row.getQuantity(),
                     row.getProductId() == null ? null : urls.get(row.getProductId()))).toList(),Math.max(count-3,0),money(header.getVoucherDiscount()),header.getVoucherSnapshot()==null ? null :
-                    new com.example.demo.order.dto.response.OrderVoucherReference(header.getVoucherSnapshot().getVoucherId(),header.getVoucherSnapshot().getCode(),header.getVoucherSnapshot().getTitle()));
+                    new com.example.demo.order.dto.response.OrderVoucherReference(header.getVoucherSnapshot().getVoucherId(),header.getVoucherSnapshot().getCode(),header.getVoucherSnapshot().getTitle()),paymentStatuses.get(header.getId()));
         }).toList();
         long pages = seed.getTotalItems() / seed.getSize() + (seed.getTotalItems() % seed.getSize() == 0 ? 0 : 1);
         return new OrderPage(summaries,seed.getPage(),seed.getSize(),seed.getTotalItems(),Math.toIntExact(pages));

@@ -35,11 +35,13 @@ class UserImageApiIT extends SeededMediaTestSupport {
     @MockitoSpyBean ObjectStorageService storage;
 
     private String register(String name) throws Exception {
-        userService.createVerifiedAccount(name+"@example.com",passwordEncoder.encode("Password 123"),java.time.Instant.now());
-        return mvc.perform(post("/api/auth/login").contentType("application/json").content(json.writeValueAsString(Map.of("identifier",name,"password","Password 123"))))
+        String email = email(name);
+        userService.createVerifiedAccount(email,passwordEncoder.encode("Password 123"),java.time.Instant.now());
+        return mvc.perform(post("/api/auth/login").contentType("application/json").content(json.writeValueAsString(Map.of("identifier",email,"password","Password 123"))))
             .andExpect(status().isOk()).andReturn().getResponse().getHeader("Authorization");
     }
-    private Long id(String name) { return users.findByUsernameIdentifier(name).orElseThrow().getId(); }
+    private String email(String name) { return name.toLowerCase(java.util.Locale.ROOT) + "@example.com"; }
+    private Long id(String name) { return users.findByEmailIdentifier(email(name)).orElseThrow().getId(); }
     private java.util.UUID completed(Long actor) {
         ImageUploadResponse upload = prepare(actor);
         stage(upload);

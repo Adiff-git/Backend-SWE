@@ -28,6 +28,10 @@ public class AuthServiceImpl implements AuthService {
         requireEntryBoundary();
         accepted(commands.changePassword(owner,sid,current,replacement));
     }
+    public void deactivateAccount(Long owner,UUID sid,String current) {
+        requireEntryBoundary();
+        accepted(commands.deactivateAccount(owner,sid,current));
+    }
     private AuthOutcome accepted(AuthOutcome outcome) {
         if(!outcome.isAccepted())throw new AuthenticationFailedException();
         return outcome;

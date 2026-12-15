@@ -18,4 +18,6 @@ public class OrderSummaryResponse {
     long remainingItemCount;
     SellingPrice voucherDiscount;
     OrderVoucherReference voucher;
+    /** UNPAID, PAID, VOID or REFUNDED. */
+    String paymentStatus;
 }

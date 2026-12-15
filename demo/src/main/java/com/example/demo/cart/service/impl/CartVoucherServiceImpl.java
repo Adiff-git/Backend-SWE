@@ -28,10 +28,10 @@ public class CartVoucherServiceImpl implements CartVoucherService {
     }
     @Override public void removeVoucher(Long owner) { validator.owner(owner); transactions.removeVoucher(owner); }
     @Override public com.example.demo.voucher.dto.response.VoucherWalletPage getWalletPage(Long owner,int page,int size) {
-        validator.owner(owner); var context=walletContext.getPricingContext(owner); return vouchers.getWalletPage(owner,page,size,context.getSubtotal(),context.getPricingInstant());
+        validator.owner(owner); var context=walletContext.getPricingContext(owner); return vouchers.getWalletPage(owner,page,size,context.getSubtotal(),context.getProductTotals(),context.getPricingInstant());
     }
     @Override public com.example.demo.voucher.dto.response.VoucherWalletDetail getWalletEntitlement(Long owner,Long grant) {
-        validator.owner(owner); var context=walletContext.getPricingContext(owner); return vouchers.getWalletEntitlement(owner,grant,context.getSubtotal(),context.getPricingInstant());
+        validator.owner(owner); var context=walletContext.getPricingContext(owner); return vouchers.getWalletEntitlement(owner,grant,context.getSubtotal(),context.getProductTotals(),context.getPricingInstant());
     }
     @Override public ClaimedVoucher claimVoucherCode(Long owner, String code) {
         validator.owner(owner); attempts.acquire(owner);
