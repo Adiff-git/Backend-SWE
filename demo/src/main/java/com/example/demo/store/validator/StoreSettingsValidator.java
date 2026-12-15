@@ -3,6 +3,7 @@ package com.example.demo.store.validator;
 import com.example.demo.store.dto.request.StoreSettingsRequest;
 import com.example.demo.store.dto.request.StoreSettingsRequest.Banner;
 import com.example.demo.store.dto.request.StoreSettingsRequest.Branch;
+import com.example.demo.store.dto.request.StoreSettingsRequest.PaymentMethodToggle;
 import com.example.demo.store.dto.request.StoreSettingsRequest.Profile;
 import com.example.demo.store.exception.InvalidStoreSettingsException;
 import java.util.ArrayList;
@@ -28,6 +29,8 @@ public class StoreSettingsValidator {
     static final int SUBTITLE_MAX = 300;
     static final int LINK_PATH_MAX = 300;
     static final int EMAIL_MAX = 254;
+    static final long MAX_SHIPPING_FEE_VND = 10_000_000L;
+    private static final Pattern PAYMENT_CODE = Pattern.compile("[A-Z][A-Z0-9_]*");
 
     private static final Pattern PHONE = Pattern.compile("[0-9+ ().-]{6,20}");
     private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
@@ -71,9 +74,41 @@ public class StoreSettingsValidator {
             if (!seen.add(request.featuredProductIds().get(i)))
                 add(errors, "featuredProductIds[" + i + "]", "is listed more than once");
 
+        Long shippingFee = request.shippingFee();
+        if (shippingFee != null && (shippingFee < 0 || shippingFee > MAX_SHIPPING_FEE_VND)) {
+            add(errors, "shippingFee", "must be between 0 and " + MAX_SHIPPING_FEE_VND + " VND");
+        }
+
+        List<PaymentMethodToggle> paymentMethods = null;
+        if (request.paymentMethods() != null) {
+            if (request.paymentMethods().isEmpty()) {
+                add(errors, "paymentMethods", "must contain at least one payment method");
+            } else {
+                paymentMethods = new ArrayList<>(request.paymentMethods().size());
+                Set<String> seenCodes = new HashSet<>();
+                boolean anyEnabled = false;
+                for (int i = 0; i < request.paymentMethods().size(); i++) {
+                    PaymentMethodToggle pm = request.paymentMethods().get(i);
+                    String code = pm.code() == null ? null : pm.code().strip().toUpperCase(java.util.Locale.ROOT);
+                    if (code == null || code.isEmpty() || !PAYMENT_CODE.matcher(code).matches()) {
+                        add(errors, "paymentMethods[" + i + "].code", "must be a valid uppercase payment method code");
+                    } else if (!seenCodes.add(code)) {
+                        add(errors, "paymentMethods[" + i + "].code", "is listed more than once");
+                    }
+                    boolean enabled = Boolean.TRUE.equals(pm.enabled());
+                    if (enabled) anyEnabled = true;
+                    paymentMethods.add(new PaymentMethodToggle(code, enabled));
+                }
+                if (!anyEnabled) {
+                    add(errors, "paymentMethods", "at least one payment method must remain enabled");
+                }
+            }
+        }
+
         if (!errors.isEmpty()) throw new InvalidStoreSettingsException(errors);
         return new StoreSettingsRequest(request.expectedVersion(), store, List.copyOf(branches),
-                List.copyOf(banners), List.copyOf(request.featuredProductIds()));
+                List.copyOf(banners), List.copyOf(request.featuredProductIds()), shippingFee,
+                paymentMethods == null ? null : List.copyOf(paymentMethods));
     }
 
     private static String text(Map<String, List<String>> errors, String field, String raw, boolean required, int max) {

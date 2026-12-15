@@ -11,6 +11,7 @@ import com.example.demo.store.entity.HomepageFeaturedProduct;
 import com.example.demo.store.entity.StoreBranch;
 import com.example.demo.store.entity.StoreSettings;
 import com.example.demo.store.entity.StoreSettingsRevision;
+import com.example.demo.store.service.StorePaymentMethodPort;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,7 +55,7 @@ public class StoreSettingsConverter {
 
     public StoreSettingsResponse.Admin toAdmin(StoreSettings settings, List<StoreBranch> branches,
             List<HomepageBanner> banners, List<HomepageFeaturedProduct> featured, Map<UUID, String> imageUrls,
-            List<ProductListingItem> featuredProducts) {
+            List<ProductListingItem> featuredProducts, List<StorePaymentMethodPort.ConfiguredPaymentMethod> paymentMethods) {
         return new StoreSettingsResponse.Admin(settings.getVersion(), settings.getUpdatedAt(), settings.getUpdatedBy(),
                 profile(settings),
                 branches.stream().map(b -> new Branch(b.getName(), b.getAddress(), b.getPhone(), b.getOpeningHours(),
@@ -62,14 +63,18 @@ public class StoreSettingsConverter {
                 banners.stream().map(b -> new AdminBanner(b.getImageId(), imageUrls.get(b.getImageId()), b.getTitle(),
                         b.getSubtitle(), b.getLinkPath(), b.isActive(), b.getStartsAt(), b.getEndsAt())).toList(),
                 featured.stream().map(HomepageFeaturedProduct::getProductId).toList(),
-                featuredProducts);
+                featuredProducts,
+                settings.getShippingFee(),
+                paymentMethods.stream()
+                        .map(pm -> new StoreSettingsResponse.PaymentMethod(pm.code(), pm.name(), pm.enabled(), pm.integrationAvailable()))
+                        .toList());
     }
 
     public StoreSettingsResponse.Storefront toStorefront(StoreSettings settings, List<StoreBranch> branches) {
         return new StoreSettingsResponse.Storefront(profile(settings), branches.stream().filter(StoreBranch::isActive)
                 .map(b -> new StoreSettingsResponse.PublicBranch(b.getName(), b.getAddress(), b.getPhone(),
                         b.getOpeningHours()))
-                .toList());
+                .toList(), settings.getShippingFee());
     }
 
     /** Visible banners only; a banner whose image URL is unavailable is left out. */
@@ -90,10 +95,13 @@ public class StoreSettingsConverter {
     }
 
     /** JSON snapshot of a saved configuration for the revision log. */
-    public String toSnapshot(StoreSettings saved, StoreSettingsRequest request) {
+    public String toSnapshot(StoreSettings saved, StoreSettingsRequest request,
+            List<StorePaymentMethodPort.ConfiguredPaymentMethod> paymentMethods) {
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("version", saved.getVersion());
         snapshot.put("store", profile(saved));
+        snapshot.put("shippingFee", saved.getShippingFee());
+        snapshot.put("paymentMethods", paymentMethods);
         snapshot.put("branches", request.branches());
         snapshot.put("banners", request.banners());
         snapshot.put("featuredProductIds", request.featuredProductIds());

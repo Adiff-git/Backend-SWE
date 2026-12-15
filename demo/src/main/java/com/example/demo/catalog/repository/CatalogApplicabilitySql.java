@@ -12,7 +12,7 @@ public final class CatalogApplicabilitySql {
     private static final String REGISTRY_CTES = """
             registry_roots AS (
                 SELECT catalog_search_safe_normalize_v2(name) AS family,min(id::text)::uuid AS id FROM categories
-                WHERE catalog_search_safe_normalize_v2(name) IN ('laptop','tablet')
+                WHERE catalog_search_safe_normalize_v2(name) IN ('laptop','tablet','smartphone')
                 GROUP BY catalog_search_safe_normalize_v2(name) HAVING count(*)=1
             ), registry_categories(family,id) AS (
                 SELECT family,id FROM registry_roots UNION

@@ -2,11 +2,14 @@ package com.example.demo.order.controller.admin;
 
 import com.example.demo.order.dto.request.AdminSalesRequest;
 import com.example.demo.order.dto.request.AdminSalesRequest.Sort;
+import com.example.demo.order.dto.request.AdminSalesStatisticsRequest;
 import com.example.demo.order.exception.InvalidSalesRequestException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
@@ -17,6 +20,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class AdminSalesRequestReader {
     private static final Set<String> PARAMETERS = Set.of("from", "to", "page", "size", "sort", "categoryId", "q");
+    private static final Set<String> STATISTICS_PARAMETERS = Set.of(
+            "from", "to", "page", "size", "sort", "categoryId", "q", "timezone", "compare");
     private static final Instant FIRST = Instant.parse("0001-01-01T00:00:00Z");
     private static final Instant LIMIT = Instant.parse("+10000-01-01T00:00:00Z");
 
@@ -25,6 +30,32 @@ public class AdminSalesRequestReader {
         request.getParameterMap().forEach((name, values) -> {
             if (!PARAMETERS.contains(name) || values.length != 1) throw invalid();
         });
+        return parseCommon(request, now);
+    }
+
+    public AdminSalesStatisticsRequest readStatistics(HttpServletRequest request, Instant now) {
+        rejectBody(request);
+        request.getParameterMap().forEach((name, values) -> {
+            if (!STATISTICS_PARAMETERS.contains(name) || values.length != 1) throw invalid();
+        });
+        AdminSalesRequest base = parseCommon(request, now);
+        try {
+            String tz = request.getParameter("timezone");
+            ZoneId zone = tz == null ? ZoneOffset.UTC : ZoneId.of(tz);
+            String cmp = request.getParameter("compare");
+            boolean compare = switch (cmp == null ? "true" : cmp) {
+                case "true" -> true;
+                case "false" -> false;
+                default -> throw invalid();
+            };
+            return new AdminSalesStatisticsRequest(base.from(), base.to(), base.page(), base.size(),
+                    base.sort(), base.categoryId(), base.query(), zone, compare);
+        } catch (DateTimeException exception) {
+            throw invalid();
+        }
+    }
+
+    private AdminSalesRequest parseCommon(HttpServletRequest request, Instant now) {
 
         try {
             String start = request.getParameter("from");

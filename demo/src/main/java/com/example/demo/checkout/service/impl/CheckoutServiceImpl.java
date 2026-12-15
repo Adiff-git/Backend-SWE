@@ -49,7 +49,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CheckoutServiceImpl implements CheckoutService {
     private static final String OPERATION = "CHECKOUT";
-    private static final BigInteger SHIPPING_FEE = BigInteger.valueOf(30_000);
     private final CheckoutReceiptRepository receipts;
     private final CheckoutRequestRepository requests;
     private final CheckoutPaymentService payments;
@@ -73,6 +72,7 @@ public class CheckoutServiceImpl implements CheckoutService {
     private final tools.jackson.databind.json.JsonMapper snapshotJson = tools.jackson.databind.json.JsonMapper.builder().build();
     private final com.example.demo.checkout.payment.VnpayClient vnpay;
     private final com.example.demo.points.service.PointWalletService wallet;
+    private final com.example.demo.store.service.StoreSettingsService storeSettings;
     @Value("${checkout.lock-timeout-ms:5000}") private long lockTimeoutMs = 5000;
 
     @PostConstruct void validateConfiguration() {
@@ -141,7 +141,8 @@ public class CheckoutServiceImpl implements CheckoutService {
         List<CreateOrderCommand.Item> items = calculation.getLines().stream().map(line -> new CreateOrderCommand.Item(
                 line.getRow().getId(),line.getState().getProductId(),line.getState().getVariantId(),line.getState().getProductName(),
                 line.getState().getSku(),line.getState().getOptions(),line.getRow().getQuantity(),line.getUnitPrice(),line.getLineTotal(),line.getState().getPricing())).toList();
-        BigInteger payable = calculation.getTotal().subtract(voucher.getDiscount()).add(SHIPPING_FEE);
+        BigInteger shippingFee = BigInteger.valueOf(storeSettings.getCurrentShippingFee());
+        BigInteger payable = calculation.getTotal().subtract(voucher.getDiscount()).add(shippingFee);
         calculator.validateAmount(payable);
         long points = validator.points(request, payable);
         // Claim the key before branching on the payment method. The claim commits or rolls back with the result.
@@ -150,7 +151,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         int version = online ? 6 : points > 0 ? 5 : 4;
         CreateOrderCommand orderCommand = new CreateOrderCommand(owner, at, address.getRecipientName(),
                 address.getRecipientPhone(), address.getDeliveryAddress(), items, calculation.getTotal(),
-                voucher.getDiscount(), payable, voucher.getSnapshot(), SHIPPING_FEE, request.getPaymentMethodId(), request.getNote(), points);
+                voucher.getDiscount(), payable, voucher.getSnapshot(), shippingFee, request.getPaymentMethodId(), request.getNote(), points);
         long claim = requests.claim(owner,key,version,validator.fingerprint(request),request.getPaymentMethodId(),points,at)
                 .orElseThrow(CheckoutInProgressException::new);
         if (online) {

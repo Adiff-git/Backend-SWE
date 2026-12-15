@@ -78,6 +78,30 @@ class StoreSettingsValidatorTest {
         assertThat(result.banners().getFirst().linkPath()).isEqualTo(link);
     }
 
+    @Test
+    void validatesShippingFeeAndPaymentMethodToggles() {
+        InvalidStoreSettingsException failure = catchThrowableOfType(InvalidStoreSettingsException.class,
+                () -> validator.normalize(new StoreSettingsRequest(0, new Profile("Store", null, null),
+                        List.of(), List.of(), List.of(), -100L,
+                        List.of(new StoreSettingsRequest.PaymentMethodToggle("COD", false),
+                                new StoreSettingsRequest.PaymentMethodToggle("VNPAY", false)))));
+
+        assertThat(failure.getFieldErrors()).containsOnlyKeys("shippingFee", "paymentMethods");
+    }
+
+    @Test
+    void normalizesValidShippingFeeAndPaymentMethods() {
+        StoreSettingsRequest result = validator.normalize(new StoreSettingsRequest(0, new Profile("Store", null, null),
+                List.of(), List.of(), List.of(), 0L,
+                List.of(new StoreSettingsRequest.PaymentMethodToggle(" cod ", true),
+                        new StoreSettingsRequest.PaymentMethodToggle("vnpay", false))));
+
+        assertThat(result.shippingFee()).isEqualTo(0L);
+        assertThat(result.paymentMethods()).containsExactly(
+                new StoreSettingsRequest.PaymentMethodToggle("COD", true),
+                new StoreSettingsRequest.PaymentMethodToggle("VNPAY", false));
+    }
+
     private static StoreSettingsRequest request(Profile store, List<Branch> branches, List<Banner> banners,
             List<UUID> featured) {
         return new StoreSettingsRequest(0, store, branches, banners, featured);

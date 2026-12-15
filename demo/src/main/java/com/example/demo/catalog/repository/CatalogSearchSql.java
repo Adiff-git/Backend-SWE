@@ -35,6 +35,7 @@ final class CatalogSearchSql {
         String categoryRoot=c.getCategoryId()==null?"SELECT id FROM categories":"SELECT id FROM categories WHERE id=:category";
         if(c.getCategoryId()!=null){params.put("category",c.getCategoryId());where.add("p.category_id IN(SELECT id FROM category_scope)");}
         if(c.getBrandIds()!=null){params.put("brands",c.getBrandIds());where.add("p.brand_id IN(:brands)");}
+        if(c.isOnSale()){where.add("catalog_active_sale_percentage_v1(discount.percentage,discount.enabled,discount.starts_at,discount.ends_at,CAST(:pricingAt AS TIMESTAMPTZ)) IS NOT NULL");}
         StringBuilder sql=new StringBuilder("""
             WITH RECURSIVE category_scope(id) AS (
             """);
@@ -78,6 +79,7 @@ final class CatalogSearchSql {
         List<String> variantConditions=new ArrayList<>();
         if(c.getMinPrice()!=null){variantConditions.add("v.effective_price>=:minPrice");params.put("minPrice",c.getMinPrice());}
         if(c.getMaxPrice()!=null){variantConditions.add("v.effective_price<=:maxPrice");params.put("maxPrice",c.getMaxPrice());}
+        if(c.isInStockOnly()){variantConditions.add("EXISTS(SELECT 1 FROM inventory_balances ib WHERE ib.product_variant_id=v.id AND (ib.stock-ib.reserved)>0)");}
         List<String> support=new ArrayList<>();
         if(c.getSpecificationGroups()!=null){int g=0;
             for(var group:c.getSpecificationGroups()){
@@ -202,15 +204,58 @@ final class CatalogSearchSql {
                 """);
             return new Statement(fuzzy ? sql.toString() : sql.toString().replace("CASE WHEN w.fuzzy THEN round(similarity(q.token,w.token)::numeric,6) ELSE 0 END", "0::numeric"),params);
         }
+        boolean popularSort = c.getSort() == ProductSearchSort.POPULAR;
+        if (popularSort) {
+            params.put("popularityCutoff", c.getPricingInstant().minus(java.time.Duration.ofDays(c.getPopularityWindowDays())));
+            sql.append("""
+                ,popularity_scores AS (
+                    SELECT sp.id AS product_id,
+                           coalesce(ord.units,0)*10 + coalesce(crt.carts,0)*4 + coalesce(beh.score,0) AS pop_score,
+                           coalesce(ord.units,0) AS pop_units
+                    FROM selected_products sp
+                    LEFT JOIN (
+                        SELECT oi.product_id, sum(oi.quantity::bigint) AS units
+                        FROM order_items oi JOIN orders o ON o.id=oi.order_id
+                        WHERE o.status='COMPLETED' AND o.completed_at>=CAST(:popularityCutoff AS TIMESTAMPTZ)
+                        GROUP BY oi.product_id
+                    ) ord ON ord.product_id=sp.id
+                    LEFT JOIN (
+                        SELECT ci.product_id, count(DISTINCT ci.cart_id) AS carts
+                        FROM cart_items ci
+                        WHERE ci.added_at>=CAST(:popularityCutoff AS TIMESTAMPTZ)
+                        GROUP BY ci.product_id
+                    ) crt ON crt.product_id=sp.id
+                    LEFT JOIN (
+                        SELECT product_id, sum(capped_count * weight) AS score
+                        FROM (
+                            SELECT product_id, event_type,
+                                   least(count(*), 3) AS capped_count,
+                                   CASE event_type WHEN 'WISHLIST_ADD' THEN 3 WHEN 'PRODUCT_CLICK' THEN 2 WHEN 'PRODUCT_VIEW' THEN 1 ELSE 0 END AS weight
+                            FROM user_behavior_events
+                            WHERE product_id IS NOT NULL
+                              AND event_type IN ('WISHLIST_ADD','PRODUCT_CLICK','PRODUCT_VIEW')
+                              AND occurred_at>=CAST(:popularityCutoff AS TIMESTAMPTZ)
+                            GROUP BY customer_id, product_id, event_type
+                        ) per_user
+                        GROUP BY product_id
+                    ) beh ON beh.product_id=sp.id
+                )
+                """);
+        }
         sql.append("""
             ,representatives AS(SELECT DISTINCT ON(product_id) product_id,variant_id,display_amount FROM ranked_variants ORDER BY product_id,display_amount ASC NULLS LAST,variant_id ASC NULLS LAST),
             range_maxima AS(SELECT DISTINCT ON(product_id) product_id,variant_id,display_amount FROM ranked_variants
                 WHERE variant_id IS NOT NULL AND display_amount IS NOT NULL ORDER BY product_id,display_amount DESC,variant_id ASC),
             best_ranks AS(SELECT DISTINCT ON(product_id) product_id,tier,class_sum,source_sum,similarity_sum FROM ranked_variants ORDER BY product_id,tier DESC,class_sum DESC,source_sum DESC,similarity_sum DESC),
-            reduced AS(SELECT r.*,p.normalized_name,b.tier,b.class_sum,b.source_sum,b.similarity_sum FROM representatives r JOIN best_ranks b USING(product_id) JOIN selected_products p ON p.id=r.product_id),
+            reduced AS(SELECT r.*,p.normalized_name,b.tier,b.class_sum,b.source_sum,b.similarity_sum"""
+                + (popularSort ? ",coalesce(ps.pop_score,0) AS pop_score,coalesce(ps.pop_units,0) AS pop_units" : "")
+                + " FROM representatives r JOIN best_ranks b USING(product_id) JOIN selected_products p ON p.id=r.product_id"
+                + (popularSort ? " LEFT JOIN popularity_scores ps ON ps.product_id=r.product_id" : "")
+                + """
+            ),
             totals AS(SELECT count(*) AS total FROM reduced),candidate_page AS(SELECT * FROM reduced ORDER BY
             """);
-        ProductSearchSort sort=c.getSort();String order=sort==null?(keyword?"tier DESC,class_sum DESC,source_sum DESC,similarity_sum DESC,product_id ASC":"product_id ASC"):switch(sort){case RELEVANCE->"tier DESC,class_sum DESC,source_sum DESC,similarity_sum DESC,product_id ASC";case PRICE_ASC->"display_amount ASC NULLS LAST,product_id ASC";case PRICE_DESC->"display_amount DESC NULLS LAST,product_id ASC";case NAME_ASC->"normalized_name COLLATE \"C\" ASC,product_id ASC";case NAME_DESC->"normalized_name COLLATE \"C\" DESC,product_id ASC";};
+        ProductSearchSort sort=c.getSort();String order=sort==null?(keyword?"tier DESC,class_sum DESC,source_sum DESC,similarity_sum DESC,product_id ASC":"product_id ASC"):switch(sort){case RELEVANCE->"tier DESC,class_sum DESC,source_sum DESC,similarity_sum DESC,product_id ASC";case POPULAR->"pop_score DESC,pop_units DESC,product_id ASC";case PRICE_ASC->"display_amount ASC NULLS LAST,product_id ASC";case PRICE_DESC->"display_amount DESC NULLS LAST,product_id ASC";case NAME_ASC->"normalized_name COLLATE \"C\" ASC,product_id ASC";case NAME_DESC->"normalized_name COLLATE \"C\" DESC,product_id ASC";};
         params.put("size",c.getSize());params.put("offset",(long)c.getPage()*c.getSize());
         sql.append(order).append(" LIMIT :size OFFSET :offset) SELECT p.product_id,p.variant_id,p.display_amount,t.total,v.unsupported, representative.base_price,representative.base_price-p.display_amount, catalog_active_sale_percentage_v1(discount.percentage,discount.enabled,discount.starts_at,discount.ends_at,CAST(:pricingAt AS TIMESTAMPTZ)), discount.starts_at,discount.ends_at,mx.variant_id AS maximum_variant_id,mx.display_amount AS maximum_amount,maximum.base_price,maximum.base_price-mx.display_amount FROM totals t CROSS JOIN validation v LEFT JOIN candidate_page p ON true LEFT JOIN product_variants representative ON representative.id=p.variant_id LEFT JOIN products parent ON parent.id=p.product_id LEFT JOIN direct_discounts discount ON discount.id=parent.direct_discount_id LEFT JOIN range_maxima mx ON mx.product_id=p.product_id LEFT JOIN product_variants maximum ON maximum.id=mx.variant_id ORDER BY ").append(order);
         return new Statement(fuzzy ? sql.toString() : sql.toString().replace("CASE WHEN w.fuzzy THEN round(similarity(q.token,w.token)::numeric,6) ELSE 0 END", "0::numeric"),params);

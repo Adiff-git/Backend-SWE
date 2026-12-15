@@ -23,9 +23,11 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class StoreSettingsRequestReader {
     private static final List<String> ROOT = List.of("expectedVersion", "store", "branches", "banners", "featuredProductIds");
+    private static final List<String> ROOT_OPTIONAL = List.of("shippingFee", "paymentMethods");
     private static final List<String> PROFILE = List.of("name", "hotline", "email");
     private static final List<String> BRANCH = List.of("name", "address", "phone", "openingHours", "active");
     private static final List<String> BANNER = List.of("imageId", "title", "subtitle", "linkPath", "active", "startsAt", "endsAt");
+    private static final List<String> PAYMENT_METHOD = List.of("code", "enabled");
 
     private final JsonMapper strict = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -40,7 +42,7 @@ public class StoreSettingsRequestReader {
             throw invalid("body", "must be a valid JSON object");
         }
         Errors errors = new Errors();
-        if (!errors.object(root, "body", ROOT)) throw errors.failure();
+        if (!errors.object(root, "body", ROOT, ROOT_OPTIONAL)) throw errors.failure();
 
         JsonNode version = root.get("expectedVersion");
         long expectedVersion = 0;
@@ -71,8 +73,26 @@ public class StoreSettingsRequestReader {
 
         List<UUID> featured = errors.array(root.get("featuredProductIds"), "featuredProductIds", 12, errors::uuid);
 
+        Long shippingFee = null;
+        if (root.has("shippingFee")) {
+            JsonNode fee = root.get("shippingFee");
+            if (!fee.isIntegralNumber() || !fee.canConvertToLong() || fee.longValue() < 0) {
+                errors.add("shippingFee", "must be a non-negative integer");
+            } else {
+                shippingFee = fee.longValue();
+            }
+        }
+
+        List<StoreSettingsRequest.PaymentMethodToggle> paymentMethods = null;
+        if (root.has("paymentMethods")) {
+            paymentMethods = errors.array(root.get("paymentMethods"), "paymentMethods", 20, (node, at) ->
+                    !errors.object(node, at, PAYMENT_METHOD) ? null : new StoreSettingsRequest.PaymentMethodToggle(
+                            errors.string(node, at + ".code", "code"),
+                            errors.bool(node, at + ".enabled", "enabled")));
+        }
+
         if (errors.any()) throw errors.failure();
-        return new StoreSettingsRequest(expectedVersion, store, branches, banners, featured);
+        return new StoreSettingsRequest(expectedVersion, store, branches, banners, featured, shippingFee, paymentMethods);
     }
 
     private static InvalidStoreSettingsException invalid(String field, String message) {
@@ -96,6 +116,10 @@ public class StoreSettingsRequestReader {
         }
 
         boolean object(JsonNode node, String at, List<String> required) {
+            return object(node, at, required, List.of());
+        }
+
+        boolean object(JsonNode node, String at, List<String> required, List<String> optional) {
             if (node == null || !node.isObject()) {
                 add(at, "must be an object");
                 return false;
@@ -106,7 +130,8 @@ public class StoreSettingsRequestReader {
                     add(at.equals("body") ? name : at + "." + name, "is required (use null for no value)");
                     ok = false;
                 }
-            Set<String> allowed = Set.copyOf(required);
+            java.util.Set<String> allowed = new java.util.HashSet<>(required);
+            allowed.addAll(optional);
             for (String name : node.propertyNames())
                 if (!allowed.contains(name)) {
                     add(at.equals("body") ? name : at + "." + name, "is not a known property");

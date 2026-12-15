@@ -85,7 +85,7 @@ public class AuthSecurityConfiguration {
                     var grants = actor.getAuthorities().stream().map(org.springframework.security.core.GrantedAuthority::getAuthority).toList();
                     return new org.springframework.security.authorization.AuthorizationDecision(grants.contains("ROLE_USER") && !grants.contains("ROLE_ADMIN"));
                 })
-                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/behavior","/api/me/recommendations").access((authentication, context) -> {
+                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/behavior","/api/me/recommendations","/api/me/recently-viewed").access((authentication, context) -> {
                     var grants = authentication.get().getAuthorities().stream().map(org.springframework.security.core.GrantedAuthority::getAuthority).toList();
                     return new org.springframework.security.authorization.AuthorizationDecision(grants.contains("ROLE_USER") && !grants.contains("ROLE_ADMIN"));
                 })
