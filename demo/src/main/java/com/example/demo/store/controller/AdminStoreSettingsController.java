@@ -34,15 +34,15 @@ public class AdminStoreSettingsController {
     private final CurrentUserIdProvider identity;
 
     @Operation(summary = "Read store settings and homepage content",
-            description = "Includes inactive branches and banners, the current version and the last editor.")
+            description = "Includes inactive branches and banners, the current version, the last editor, the shipping fee and payment methods.")
     @GetMapping
     public ResponseEntity<StoreSettingsResponse.Admin> get() {
         return ResponseEntity.ok().header("Cache-Control", CACHE_POLICY).body(service.getAdminSettings());
     }
 
     @Operation(summary = "Replace store settings and homepage content",
-            description = "Full replacement: every property is required; use null for an empty optional value and [] for"
-                    + " an empty list. expectedVersion must equal the current version, otherwise 409. Featured products"
+            description = "Replaces the profile, branches, banners and featured products. Omit shippingFee or paymentMethods"
+                    + " to retain their current values. expectedVersion must equal the current version, otherwise 409. Featured products"
                     + " must be published; new banner images must be completed uploads owned by the caller.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -52,13 +52,14 @@ public class AdminStoreSettingsController {
                                      "store":{"name":"Chạm Tech","hotline":"1900 1234","email":"support@chamtech.vn"},
                                      "branches":[{"name":"Quận 1","address":"12 Lê Lợi, Quận 1, TP.HCM","phone":"028 1234 5678",
                                        "openingHours":"08:00-21:00","active":true}],
-                                     "banners":[],"featuredProductIds":[]}
+                                     "banners":[],"featuredProductIds":[],"shippingFee":30000,
+                                     "paymentMethods":[{"code":"COD","enabled":true}]}
                                     """))))
     @ApiResponse(responseCode = "200", description = "Saved configuration")
     @ApiResponse(responseCode = "400", description = "Malformed body or invalid field (fieldErrors)")
     @ApiResponse(responseCode = "409", description = "Stale expectedVersion")
     @ApiResponse(responseCode = "415", description = "Content-Type is not application/json")
-    @ApiResponse(responseCode = "422", description = "Unpublished product or unusable banner image (fieldErrors)")
+    @ApiResponse(responseCode = "422", description = "Unpublished product, unusable banner image or unknown payment method (fieldErrors)")
     @PutMapping
     public ResponseEntity<StoreSettingsResponse.Admin> replace(@RequestBody(required = false) byte[] body,
             HttpServletRequest request) {

@@ -15,7 +15,7 @@ public class StorefrontController {
     private static final String CACHE_POLICY = "no-store";
     private final StoreSettingsService service;
 
-    @Operation(summary = "Store profile and active branches", description = "Public. Cache-Control: no-store.")
+    @Operation(summary = "Store profile, active branches and shipping fee", description = "Public. Cache-Control is no-store.")
     @GetMapping("/api/store")
     public ResponseEntity<StoreSettingsResponse.Storefront> store() {
         return ResponseEntity.ok().header("Cache-Control", CACHE_POLICY).body(service.getStorefront());

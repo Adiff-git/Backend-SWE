@@ -2,6 +2,7 @@ package com.example.demo.order.dto.response;
 
 import com.example.demo.catalog.dto.response.SellingPrice;
 import com.example.demo.order.entity.OrderStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Instant;
@@ -23,6 +24,7 @@ public record AdminSalesStatistics(
 
     public record Period(Instant from, Instant to, String timezone) {}
 
+    @Schema(name = "AdminSalesStatisticsSummary")
     public record Summary(
             long ordersPlaced,
             long completedOrders,
@@ -71,6 +73,7 @@ public record AdminSalesStatistics(
             BigDecimal completedUnitsSoldPct,
             BigDecimal averageOrderValuePct) {}
 
+    @Schema(name = "AdminSalesStatisticsUnlinkedProducts")
     public record UnlinkedProducts(
             BigInteger unitsSold,
             SellingPrice merchandiseSalesValue,
@@ -83,6 +86,7 @@ public record AdminSalesStatistics(
             SellingPrice completedOrderValue,
             BigInteger unitsSold) {}
 
+    @Schema(name = "AdminSalesTopProduct")
     public record Product(
             UUID productId,
             String productNameSnapshot,
@@ -93,6 +97,7 @@ public record AdminSalesStatistics(
             SellingPrice merchandiseSalesValue,
             BigDecimal revenueContributionPct) {}
 
+    @Schema(name = "AdminSalesTopProductPage")
     public record ProductPage(
             List<Product> items,
             int page,

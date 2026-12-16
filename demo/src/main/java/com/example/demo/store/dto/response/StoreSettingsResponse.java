@@ -1,6 +1,7 @@
 package com.example.demo.store.dto.response;
 
 import com.example.demo.catalog.dto.response.ProductListingItem;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -18,6 +19,7 @@ public final class StoreSettingsResponse {
     public record AdminBanner(UUID imageId, String imageUrl, String title, String subtitle, String linkPath,
             boolean active, Instant startsAt, Instant endsAt) {}
 
+    @Schema(name = "StoreConfiguredPaymentMethod")
     public record PaymentMethod(String code, String name, boolean enabled, boolean integrationAvailable) {}
 
     public record Admin(long version, Instant updatedAt, Long updatedBy, Profile store, List<Branch> branches,

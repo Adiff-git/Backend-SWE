@@ -1,6 +1,6 @@
 # API documentation
 
-[OpenAPI 3.1 contract](openapi.json) covers 135 controller operations plus two Google framework routes and the implicit product-share HEAD across 116 paths on `feature/order-payments`.
+[OpenAPI 3.1 contract](openapi.json) covers 141 controller operations, two Google framework routes and the product-share HEAD across 122 paths on `draft/version-1`.
 
 Use the backend origin as the server URL. In local Docker development, [Swagger UI](http://localhost:18081/swagger-ui/index.html) and [runtime OpenAPI JSON](http://localhost:18081/v3/api-docs) expose the enabled controller routes. The standalone contract includes request and response examples, framework routes, and parameters read directly from the HTTP request.
 
@@ -17,8 +17,8 @@ Use the backend origin as the server URL. In local Docker development, [Swagger 
 | Operation | Contract |
 | --- | --- |
 | `GET /api/me/orders` | List the signed-in customer's orders. Filter by `status` and independently optional `from` (inclusive) and `to` (exclusive) on `placedAt`. Filtering precedes counting and pagination. |
-| `GET /api/me/orders/{orderId}` | Read historical snapshots, payment details, the cash and points split, and any VNPAY cancellation decision. |
-| `GET /api/me/payment-methods` | List active payment methods. Use the returned ID for checkout. |
+| `GET /api/me/orders/{orderId}` | Read historical snapshots, the confirmed status timeline, payment details, the cash and points split, and any VNPAY cancellation decision. |
+| `GET /api/me/payment-methods` | List enabled payment methods with available integrations. Use the returned ID for checkout. |
 | `POST /api/me/cart/checkout` | Send one `Idempotency-Key`, `addressId`, `paymentMethodId`, and optionally `note` and `pointsToUse`. COD returns `201` with an order receipt. VNPAY returns `202` while processing or `200` for a terminal payment session. Follow the returned `Location`. |
 | `GET /api/me/checkout/payments/{paymentId}` | Read the owner's VNPAY payment session. |
 | `POST /api/me/orders/{orderId}/cancel` | COD cancels immediately with `204` if eligible. A confirmed VNPAY order requires a reason and returns `202` for an open request or `200` for a refunded request. |
@@ -31,6 +31,16 @@ Customer order reads and cancellation require `MANAGE_ORDER`. Checkout, payment 
 To filter orders placed on December 13 in Vietnam time, send `from=2026-12-13T00:00:00%2B07:00&to=2026-12-14T00:00:00%2B07:00`. Use each date bound at most once. Equal or reversed bounds return `400`.
 
 A voucher can be scoped to one category and its descendants. Only eligible lines contribute to its discount and minimum subtotal. The administration contract describes editing the scope in `AdminVoucherDefinition` and `AdminVoucherPatch`.
+
+## Discovery, store settings and sales
+
+| Operation | Contract |
+| --- | --- |
+| `GET /api/brands` and `GET /api/categories/{id}/filters` | Populate brand choices, category price bounds and technical specification filters. |
+| `GET /api/products` and `GET /api/products/popular` | Filter for in-stock or on-sale products and adjust the popularity lookback with `windowDays`. |
+| `GET /api/me/recently-viewed` | Read the signed-in customer's recently viewed published products, with one result per product. |
+| `GET /api/store` and `PUT /api/admin/store-settings` | Read the current shipping fee or update the fee and payment method settings. Checkout snapshots the configured shipping fee. |
+| `GET /api/admin/sales/statistics` and `GET /api/admin/sales/statistics/export` | Read sales statistics and download a CSV for the same filters, time zone and top-products page. |
 
 ## Other integration guides
 

@@ -32,13 +32,15 @@ public class CheckoutController {
     private final PaymentMethodCatalog paymentMethods;
     private final com.example.demo.checkout.payment.service.CheckoutPaymentService payments;
 
+    @Operation(summary = "List available payment methods",
+            description = "Returns enabled payment methods. VNPAY requires an available runtime integration.")
     @GetMapping("/api/me/payment-methods")
     public ResponseEntity<List<PaymentMethodCatalog.PaymentMethod>> paymentMethods() {
         return ResponseEntity.ok().header("Cache-Control", "private, no-store").body(paymentMethods.listActive());
     }
 
     @Operation(summary = "Place a COD order or start a VNPAY payment session",
-            description = "Requires MANAGE_CHECKOUT. Shipping is 30000 VND and is added after any voucher discount. "
+            description = "Requires MANAGE_CHECKOUT. Checkout adds the configured shipping fee after any voucher discount. "
                     + "Note and points to use are optional. An exact retry returns the original COD receipt or the same VNPAY session.",
             parameters = @Parameter(name = "Idempotency-Key", in = ParameterIn.HEADER, required = true,
                     schema = @Schema(pattern = "^[A-Za-z0-9_-]{16,128}$", minLength = 16, maxLength = 128)),

@@ -128,7 +128,13 @@ def business_population(connection: psycopg.Connection) -> dict[str, int]:
         name = row["tablename"]
         if name in BASELINE_TABLES | {"bootstrap_import_runs", "flyway_schema_history"}:
             continue
-        count = connection.execute(sql.SQL("SELECT COUNT(*) AS n FROM public.{}").format(sql.Identifier(name))).fetchone()["n"]
+        query = sql.SQL("SELECT COUNT(*) AS n FROM public.{}").format(sql.Identifier(name))
+        if name == 'store_settings':
+            # Subtract only the exact migration singleton. Edited configuration is business data.
+            query += sql.SQL(" WHERE NOT (id=1 AND store_name='Chạm Tech' AND version=0 AND hotline IS NULL "
+                             "AND support_email IS NULL AND updated_at IS NULL AND updated_by IS NULL "
+                             "AND COALESCE((to_jsonb(store_settings)->>'shipping_fee')::bigint,30000)=30000)")
+        count = connection.execute(query).fetchone()["n"]
         if count:
             counts[name] = count
     return counts
@@ -190,6 +196,7 @@ def classify(connection: psycopg.Connection, artifact: dict[str, Any], importer_
 
 def validate_completion_proof(proof: dict, artifact: dict) -> None:
     """Validate saved initial evidence, never re-enforce live row counts after activity."""
+    from endpoint_fixtures import EXTRA_ROWS
     scope=artifact.get('scope',{})
     counts=proof.get('counts',{})
     verification=proof.get('verification',{})
@@ -203,6 +210,7 @@ def validate_completion_proof(proof: dict, artifact: dict) -> None:
             and verification.get('average_rating_groups')==[60,120,300,420,300]
             and verification.get('status_counts')==scope.get('status_counts')
             and verification.get('sale_groups')==[900,300,150,75,75]
+            and proof.get('endpoint_fixtures')==EXTRA_ROWS
             and all(value==0 for key,value in verification.items() if key.endswith('_errors')),
             'METADATA_INCOMPLETE','Completion marker lacks a compatible full initial verification proof')
 
@@ -274,7 +282,8 @@ def prepare_attempt(connection: psycopg.Connection, artifact: dict[str, Any],
             "resumed": marker is not None or old is not None}
 
 
-def atomic_import(connection, root: Path, artifact: dict, attempt: dict, private_password: str, *, ownership_digest: str) -> dict:
+def atomic_import(connection, root: Path, artifact: dict, attempt: dict, private_password: str, *,
+                  admin_password: str, ownership_digest: str) -> dict:
     """One constrained business commit; assets are external and already verified."""
     from scenarios import resolved_graph
     from collections import Counter
@@ -304,10 +313,13 @@ def atomic_import(connection, root: Path, artifact: dict, attempt: dict, private
                     expected[kind]+=1
             connection.execute("CREATE INDEX ON bootstrap_rows(kind)")
             connection.execute("CREATE INDEX ON bootstrap_rows(kind,((body->>'id')::bigint)) WHERE kind IN ('orders','order_items')")
+            connection.execute("ANALYZE bootstrap_rows")
             timings['resolve_and_transport']=round(time.monotonic()-started,6)
             for name in ("catalog.sql","people.sql","vouchers.sql","orders.sql","inventory_vouchers.sql","engagement.sql"):
                 phase_started=time.monotonic()
                 connection.execute((SQL_ROOT/name).read_text(encoding="utf-8"))
+                if name == "orders.sql":
+                    connection.execute("ANALYZE orders, order_items")
                 timings[name]=round(time.monotonic()-phase_started,6)
                 private_fault('AFTER_'+name.split('.')[0].upper())
             for table,count in expected.items():
@@ -322,6 +334,8 @@ def atomic_import(connection, root: Path, artifact: dict, attempt: dict, private
             actual_business=business_population(connection)
             allowed_counts={k:v for k,v in expected.items() if k not in {'stock','coverage','original_variants'} and v}
             allowed_counts.update(inventory_balances=expected['product_variants'],inventory_reservations=expected['order_items'],user_roles=500)
+            if expected['orders']:
+                allowed_counts['order_payments'] = expected['orders']
             discounts = connection.execute(
                 "SELECT COUNT(*) AS n FROM bootstrap_rows WHERE kind='products' AND body->>'sale_percentage' IS NOT NULL"
             ).fetchone()["n"]
@@ -346,13 +360,15 @@ def atomic_import(connection, root: Path, artifact: dict, attempt: dict, private
                 maximum=connection.execute(sql.SQL("SELECT MAX(id) AS n FROM {}").format(sql.Identifier(table))).fetchone()["n"]
                 if maximum is not None:
                     connection.execute("SELECT setval(%s,%s,true)",(sequence,maximum))
+            from endpoint_fixtures import import_endpoint_fixtures
+            fixtures = import_endpoint_fixtures(connection, datetime.fromisoformat(attempt["anchor"]), admin_password, actual_business)
             private_fault('BEFORE_CONSTRAINTS')
             constraint_started=time.monotonic()
             connection.execute("SET CONSTRAINTS ALL IMMEDIATE")
             timings['deferred_constraints']=round(time.monotonic()-constraint_started,6)
             timings['before_commit']=round(time.monotonic()-started,6)
             summary={"contract_version":"demo-bootstrap-initial-proof-v1","counts":dict(expected),"verification":verification,"artifact_digest":artifact["artifact_digest"],
-                     'timings_seconds':timings,'statement_timeout_seconds':1800,'ownership_ledger_sha256':ownership_digest}
+                     'endpoint_fixtures':fixtures,'timings_seconds':timings,'statement_timeout_seconds':1800,'ownership_ledger_sha256':ownership_digest}
             validate_completion_proof(summary,artifact)
             connection.execute("UPDATE bootstrap_import_runs SET state='COMPLETED',completed_at=clock_timestamp(),verification_summary=%s,error_code=NULL WHERE id=1 AND attempt_id=%s",
                                (Jsonb(summary),attempt["attempt_id"]))

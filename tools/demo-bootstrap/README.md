@@ -119,12 +119,32 @@ token-checked removal. Post-commit readiness/report failures do not authorize re
 ## Current evidence
 
 The published release evidence below covers `draft/version-1` with V1–V30.
-This branch requires a new artifact validated against V1–V42 and V44–V53 and approved for
+This branch requires a new artifact validated against V1–V42 and V44–V55 and approved for
 the current helper. V39 seeds COD as baseline data. Seeded historical orders keep
 their original totals and default checkout fields. Orders placed through the
 checkout API use a payment method and include the shipping fee. V40 imports direct
 discounts as separate records before linking products, preserving the reviewed
 per-product sale schedule.
+
+## V55 endpoint fixtures
+
+After the importer verifies the reviewed catalog and commerce distributions, it
+adds the following synthetic scenarios in the same database transaction.
+
+| Account or resource | Initial scenario |
+| --- | --- |
+| `demo_admin` | Administration APIs. Configure the separate `DEMO_BOOTSTRAP_ADMIN_PASSWORD` before a first import. |
+| `demo_checkout` | 250,000 points from a synthetic payment recovery, plus recovered and expired VNPAY sessions. Use the wallet to test spending and administrative cash-out. |
+| `demo_cancellation` | Two confirmed VNPAY orders with open cancellation requests and one completed COD order with a recorded admin transition. Test approval and rejection on different orders. |
+| `DEMO_OPEN_CODE` and `DEMO_LAPTOP_CODE` | Claimable voucher codes. The second code applies to Laptop and its descendants. |
+| `DEMO-V55-LAPTOP` | In-stock laptop with filterable CPU, RAM, storage, operating system and intended use. A separate draft product supports catalog administration tests. |
+| Storefront and homepage | Active and inactive branches, featured product, banner and an initial revision with 45,000 VND shipping. |
+
+The seeded VNPAY sessions are synthetic historical records. To exercise a fresh
+provider checkout, configure VNPAY and enable the method in store settings.
+Use Mailpit for verification and password reset emails, and enable the
+corresponding Google integration for live OAuth. Chat uses the configured
+AI service.
 
 The 2026-11-28 repository-wide LF release supersedes the byte fingerprints below.
 The default is `demo-v6`, digest

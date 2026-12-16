@@ -10,6 +10,7 @@ from uuid import uuid4
 from bootstrap import (BootstrapError, SOURCE_REVISION, atomic_json, canonical_bytes,digest_bytes,digest_file,
                        load_artifact,member_path,read_json,require,validate_environment,operational_report,private_fault)
 import database
+from endpoint_fixtures import ADMIN_USERNAME, endpoint_fixture_image
 from storage import (OwnershipLedger,local_s3,inspect_checkpoints,compare_owned_objects,ensure_asset,preflight_checkpoints,
                      begin_reset,cleanup_reset_assets,reconcile_restore_sources)
 
@@ -48,8 +49,13 @@ def check_history(connection,manifest,*,prefix=False):
                 'SCHEMA_INCOMPATIBLE','Live schema/protection fingerprint differs from the reviewed migrated baseline')
 
 
+def asset_inventory(root: Path) -> list[dict]:
+    images = read_json(root/'assets/images.json')
+    return [*images, endpoint_fixture_image(images)]
+
+
 def surviving_references(connection,root: Path,ledger: OwnershipLedger) -> set[str]:
-    reviewed={r['object_key']:r for r in read_json(root/'assets/images.json')}
+    reviewed={r['object_key']:r for r in asset_inventory(root)}
     required=set()
     for row in connection.execute('SELECT object_key,product_id,content_type,byte_size,width,height FROM product_images').fetchall():
         key=row['object_key'];required.add(key)
@@ -70,7 +76,11 @@ def surviving_references(connection,root: Path,ledger: OwnershipLedger) -> set[s
 
 def demo_scenario_map(connection,root: Path) -> list[dict]:
     result=[]
-    for account in read_json(root/'scenarios/demo-accounts.json'):
+    accounts = read_json(root/'scenarios/demo-accounts.json')
+    admin = connection.execute('SELECT id FROM users WHERE username=%s', (ADMIN_USERNAME,)).fetchone()
+    if admin:
+        accounts.append({'id': admin['id'], 'journey': 'administration'})
+    for account in accounts:
         uid=account['id']
         current=connection.execute('SELECT id,username,account_status FROM users WHERE id=%s',(uid,)).fetchone()
         if current is None:
@@ -197,7 +207,7 @@ def main():
             operational_report(Path('/reports')/str(marker['attempt_id'])/'ready.json',report)
             operational_report(args.report,report)
             print(canonical_bytes(report).decode());return
-        images=read_json(args.artifact/'assets/images.json')
+        images=asset_inventory(args.artifact)
         required=None
         if state['state']=='COMPLETED':
             required=surviving_references(connection,args.artifact,ledger)
@@ -217,6 +227,7 @@ def main():
             result={'initialized':True,'action':'assets_repaired' if outcomes['repaired'] else 'skipped'}
         else:
             result=database.atomic_import(connection,args.artifact,manifest,attempt,os.environ['DEMO_BOOTSTRAP_PASSWORD'],
+                                          admin_password=os.environ['DEMO_BOOTSTRAP_ADMIN_PASSWORD'],
                                           ownership_digest=digest_file(ledger.path))
         result['assets']=dict(outcomes)
         result['assets']['verified_bytes']=sum(r['bytes'] for r in images if required is None or r['object_key'] in required)

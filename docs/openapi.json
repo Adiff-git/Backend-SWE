@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Backend-SWE API",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "description": "Source-reviewed API contract for Backend-SWE covering customer, admin, auth, cart, order, payment, points, catalog and chat operations. Bearer requirements describe current application authorities. VND amounts are exact."
   },
   "servers": [
@@ -1067,6 +1067,356 @@
                 "schema": {
                   "$ref": "#/components/schemas/AdminSalesOverview"
                 }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or repeated parameters.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Current active JWT session required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/sales/statistics": {
+      "get": {
+        "operationId": "getAdminSalesStatistics",
+        "tags": [
+          "Admin Sales"
+        ],
+        "summary": "Read sales statistics",
+        "description": "Counts placements and cancellations by their respective timestamps. Revenue and units are based on completed orders. Net revenue deducts voucher discounts and excludes shipping. Completed order value includes shipping. The refund summary reports points-ledger refunds, payment recovery credits and cash-outs separately. Status totals group orders placed in the interval by current status. Category and text filters affect only the top-products page.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Inclusive start with explicit offset and up to microsecond precision. Supply both bounds or neither. Default is UTC midnight 29 days ago."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Exclusive end. Default is request time. The interval may cover at most 366 intersecting UTC dates."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "units",
+                "value"
+              ],
+              "default": "units"
+            },
+            "description": "Descending primary metric, descending other metric, ascending product UUID."
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Current product category filter for ranked rows."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "description": "Literal case-insensitive substring of displayed order-time snapshot, for ranked rows."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Zero-based product page. page × size must be at most 10,000."
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Maximum ranked products per page."
+          },
+          {
+            "name": "timezone",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "Z",
+              "examples": [
+                "Asia/Ho_Chi_Minh"
+              ]
+            },
+            "description": "Java ZoneId used for daily buckets and CSV filename dates. Date bounds are still absolute timestamps. The default Z is UTC."
+          },
+          {
+            "name": "compare",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            },
+            "description": "Use lowercase false to return a null comparison. Otherwise, compare with the immediately preceding interval of equal duration."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sales figures, breakdowns, daily trend and the requested top-products page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSalesStatistics"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or repeated parameters.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Current active JWT session required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_ADMIN required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/sales/statistics/export": {
+      "get": {
+        "operationId": "exportAdminSalesStatistics",
+        "tags": [
+          "Admin Sales"
+        ],
+        "summary": "Download sales statistics as CSV",
+        "description": "Exports the summary, refunds, optional comparison, order and payment breakdowns, daily trend, and requested page of top products. The download uses UTF-8 with a byte-order mark.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Inclusive start with explicit offset and up to microsecond precision. Supply both bounds or neither. Default is UTC midnight 29 days ago."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Exclusive end. Default is request time. The interval may cover at most 366 intersecting UTC dates."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "units",
+                "value"
+              ],
+              "default": "units"
+            },
+            "description": "Descending primary metric, descending other metric, ascending product UUID."
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Current product category filter for ranked rows."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "description": "Literal case-insensitive substring of displayed order-time snapshot, for ranked rows."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Zero-based product page. page × size must be at most 10,000."
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Maximum ranked products per page."
+          },
+          {
+            "name": "timezone",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "Z",
+              "examples": [
+                "Asia/Ho_Chi_Minh"
+              ]
+            },
+            "description": "Java ZoneId used for daily buckets and CSV filename dates. Date bounds are still absolute timestamps. The default Z is UTC."
+          },
+          {
+            "name": "compare",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            },
+            "description": "Use lowercase false to return a null comparison. Otherwise, compare with the immediately preceding interval of equal duration."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV attachment.",
+            "content": {
+              "text/csv; charset=UTF-8": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "attachment; filename=\"sales-statistics-2026-12-01-to-2026-12-15.csv\""
               }
             }
           },
@@ -5461,6 +5811,146 @@
         }
       }
     },
+    "/api/brands": {
+      "get": {
+        "operationId": "listBrands",
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "List storefront brands",
+        "description": "Returns brands with at least one published product, sorted by name and ID. An unknown valid category ID returns an empty list.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "categoryId",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            },
+            "description": "Limit results to the category and all descendants."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BrandListItem"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid category identifier.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid Bearer credentials, if supplied.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSearchProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/categories/{id}/filters": {
+      "get": {
+        "operationId": "getCategoryFilters",
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Read category filter metadata",
+        "description": "Returns brands, effective price bounds from enabled variants and applicable technical specification facets for the category subtree. Use the returned facet keys, operators and units in specFilters on GET /api/products.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            },
+            "description": "Category UUID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Category filter metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryFilterMetadata"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid category identifier.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid Bearer credentials, if supplied.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSearchProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Category does not exist.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/products": {
       "get": {
         "operationId": "listProducts",
@@ -5550,11 +6040,12 @@
             "name": "sort",
             "in": "query",
             "required": false,
-            "description": "Singleton. Default relevance with nonblank q, UUID ascending otherwise. relevance without q invalid. Price uses representative; name normalized COLLATE C. Final UUID ASC in either direction. D7 null orphan prices sort LAST in both price directions. Relevance exact subtiers are defined by analysis-remediation.md R3/RK01-RK10;whole-query identifier equality is not a scattered-token identifier-count boost.",
+            "description": "Default is relevance for a keyword query and UUID ascending otherwise. Explicit relevance requires a searchable q. Popularity sorts by weighted sales, cart and behavior activity, then sold units. All modes use ascending product UUID as the final tie-breaker. Price uses the representative variant and places missing prices last. Name uses normalized text.",
             "schema": {
               "type": "string",
               "enum": [
                 "relevance",
+                "popular",
                 "price-asc",
                 "price-desc",
                 "name-asc",
@@ -5574,11 +6065,40 @@
                 }
               }
             }
+          },
+          {
+            "name": "inStockOnly",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Use lowercase true to require an eligible variant with positive sellable stock. False leaves stock unfiltered."
+          },
+          {
+            "name": "onSale",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Use lowercase true to require a currently active direct product discount. False leaves sale status unfiltered."
+          },
+          {
+            "name": "windowDays",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365,
+              "default": 90
+            },
+            "description": "Lookback window in days for popularity ranking. This only affects results sorted by popular."
           }
         ],
         "responses": {
           "200": {
-            "description": "Published products with display pricing, sellable availability, average rating, review count and units sold from completed orders. Null representative/price/availability are paired for retained orphan listings. Stock does not filter search results.",
+            "description": "Published products with display pricing, sellable availability, average rating, review count and units sold from completed orders. Null representative/price/availability are paired for retained orphan listings. Set inStockOnly=true to limit results to products with an eligible in-stock variant.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5643,6 +6163,122 @@
         "tags": [
           "Catalog"
         ]
+      }
+    },
+    "/api/products/popular": {
+      "get": {
+        "operationId": "listPopularProducts",
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "List popular published products",
+        "description": "Ranks published products by recent completed-order units, distinct carts holding the product and customer behavior. Ties use recent units sold and then product UUID. The window affects ranking, while the product card reports all-time completed units.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Singleton; canonical unsigned integer syntax, no leading zeros except 0; duplicate/empty invalid.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "description": "Singleton; same canonical syntax; duplicate/empty invalid.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 12
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            },
+            "description": "Limit products to this category and all descendants. Unknown valid IDs return an empty page."
+          },
+          {
+            "name": "inStockOnly",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Use lowercase true to require an eligible variant with positive sellable stock. False leaves stock unfiltered."
+          },
+          {
+            "name": "onSale",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Use lowercase true to require a currently active direct product discount. False leaves sale status unfiltered."
+          },
+          {
+            "name": "windowDays",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365,
+              "default": 90
+            },
+            "description": "Lookback window in days for popularity ranking. This only affects results sorted by popular."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of published products ordered by popularity. Zero-score products can appear after products with activity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, repeated or unsupported query parameter.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSearchProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Existing authentication handling for explicitly supplied invalid bearer credentials; anonymous GET remains public.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSearchProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server/infrastructure failure; never represented as an empty successful search.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/products/{id}": {
@@ -6413,6 +7049,133 @@
         "x-required-authorities": [
           "ROLE_USER"
         ],
+        "x-excluded-authorities": [
+          "ROLE_ADMIN"
+        ]
+      }
+    },
+    "/api/me/recently-viewed": {
+      "get": {
+        "operationId": "recentlyViewed",
+        "tags": [
+          "Behavior"
+        ],
+        "summary": "List recently viewed products",
+        "description": "Returns published products the current customer viewed during the last 90 days. Each product appears once at its latest view time. Results are ordered by latest view first, then product ID. Unknown or repeated query parameters return 400.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-authorities": [
+          "ROLE_USER"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            },
+            "description": "Zero-based page number."
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 12
+            },
+            "description": "Maximum products per page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recently viewed page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecentlyViewedPage"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong role",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
         "x-excluded-authorities": [
           "ROLE_ADMIN"
         ]
@@ -9090,7 +9853,7 @@
         ],
         "operationId": "getOrder",
         "summary": "Read an owned immutable order snapshot",
-        "description": "Missing/foreign same404. All historical items and original discount terms; optional current image/UUID references may be null after deletion. No query/body.",
+        "description": "Returns historical items and original discount terms, the payment record when available, and the chronological timeline of server-confirmed status events. Optional current image and product references may be null after deletion. Missing and foreign orders both return 404. No query parameters or body.",
         "security": [
           {
             "bearerAuth": []
@@ -9192,7 +9955,14 @@
                     "currency": "VND"
                   },
                   "paymentMethodId": 1,
-                  "note": null
+                  "note": null,
+                  "timeline": [
+                    {
+                      "status": "PENDING",
+                      "occurredAt": "2026-11-20T13:00:00.000000Z"
+                    }
+                  ],
+                  "lastUpdatedAt": "2026-11-20T13:00:00.000000Z"
                 }
               }
             }
@@ -9542,7 +10312,7 @@
         ],
         "operationId": "listPaymentMethods",
         "summary": "List active checkout payment methods",
-        "description": "Requires MANAGE_CHECKOUT. Lists payment methods marked active in ID order.",
+        "description": "Requires MANAGE_CHECKOUT. Lists enabled payment methods in ID order. VNPAY appears only when its runtime integration is available.",
         "security": [
           {
             "bearerAuth": []
@@ -9587,13 +10357,35 @@
                   }
                 ]
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
             }
           },
           "401": {
-            "description": "Authentication required."
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Missing MANAGE_CHECKOUT."
+            "description": "Missing MANAGE_CHECKOUT.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -9766,7 +10558,7 @@
         ],
         "operationId": "checkout",
         "summary": "Place an order or replay its original successful receipt",
-        "description": "Requires MANAGE_CHECKOUT and an active payment method for a new checkout. Shipping is 30,000 VND after the voucher discount. COD creates the order and returns its immutable receipt with 201. VNPAY creates a payment session and holds selected resources until payment resolves. Its session response is 202 while processing and 200 once terminal. The idempotency key binds the address, payment method, normalized note and points to use. An exact replay returns the original receipt or the same payment session with its current state. Changes to the command under the same key return 409.",
+        "description": "Requires MANAGE_CHECKOUT and an active payment method for a new checkout. Checkout adds the current shipping fee from GET /api/store after the voucher discount and snapshots it for the receipt or payment session. COD creates the order and returns its immutable receipt with 201. VNPAY creates a payment session and holds selected resources until payment resolves. Its session response is 202 while processing and 200 once terminal. The idempotency key binds the address, payment method, normalized note and points to use. An exact replay returns the original receipt or the same payment session with its current state. Changes to the command under the same key return 409.",
         "security": [
           {
             "bearerAuth": []
@@ -16163,7 +16955,7 @@
         ],
         "operationId": "getAdminStoreSettings",
         "summary": "Read store settings and homepage content",
-        "description": "UC-047. Includes inactive branches and banners, the current version and the last editor.",
+        "description": "UC-047. Includes inactive branches and banners, the current version and the last editor. Includes the current shipping fee and all configured payment methods with their enabled and integration-availability flags.",
         "security": [
           {
             "bearerAuth": []
@@ -16205,7 +16997,22 @@
                   ],
                   "banners": [],
                   "featuredProductIds": [],
-                  "featuredProducts": []
+                  "featuredProducts": [],
+                  "shippingFee": 30000,
+                  "paymentMethods": [
+                    {
+                      "code": "COD",
+                      "name": "Cash on delivery",
+                      "enabled": true,
+                      "integrationAvailable": true
+                    },
+                    {
+                      "code": "VNPAY",
+                      "name": "VNPAY",
+                      "enabled": false,
+                      "integrationAvailable": false
+                    }
+                  ]
                 }
               }
             }
@@ -16215,7 +17022,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
                 }
               }
             }
@@ -16225,7 +17032,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
                 }
               }
             }
@@ -16238,7 +17045,7 @@
         ],
         "operationId": "replaceStoreSettings",
         "summary": "Replace store settings and homepage content",
-        "description": "UC-047. Full replacement applied immediately. expectedVersion must equal the current version. Each save increments the version and records a revision. Shipping fee and payment methods are not part of this configuration.",
+        "description": "UC-047. Replaces the profile, branches, banners and featured products. expectedVersion must equal the current version. Each save increments the version and records a revision. Omit shippingFee to retain the current fee. Omit paymentMethods to retain all flags, or send one or more configured codes to update those flags. The submitted list must include at least one enabled method. Codes are trimmed and matched in uppercase.",
         "security": [
           {
             "bearerAuth": []
@@ -16268,7 +17075,18 @@
                   }
                 ],
                 "banners": [],
-                "featuredProductIds": []
+                "featuredProductIds": [],
+                "shippingFee": 30000,
+                "paymentMethods": [
+                  {
+                    "code": "COD",
+                    "enabled": true
+                  },
+                  {
+                    "code": "VNPAY",
+                    "enabled": false
+                  }
+                ]
               }
             }
           }
@@ -16309,7 +17127,22 @@
                   ],
                   "banners": [],
                   "featuredProductIds": [],
-                  "featuredProducts": []
+                  "featuredProducts": [],
+                  "shippingFee": 30000,
+                  "paymentMethods": [
+                    {
+                      "code": "COD",
+                      "name": "Cash on delivery",
+                      "enabled": true,
+                      "integrationAvailable": true
+                    },
+                    {
+                      "code": "VNPAY",
+                      "name": "VNPAY",
+                      "enabled": false,
+                      "integrationAvailable": false
+                    }
+                  ]
                 }
               }
             }
@@ -16329,7 +17162,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
                 }
               }
             }
@@ -16339,7 +17172,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/AdminOrderSecurityProblem"
                 }
               }
             }
@@ -16365,7 +17198,7 @@
             }
           },
           "422": {
-            "description": "STORE_SETTINGS_REFERENCE_INVALID: a featured product is not published, or a new banner image is not a completed upload owned by the caller (fieldErrors).",
+            "description": "STORE_SETTINGS_REFERENCE_INVALID. A featured product is unavailable, a new banner image cannot be used, or a payment code is unconfigured. See fieldErrors.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16480,7 +17313,7 @@
           "Store Settings"
         ],
         "operationId": "getStorefront",
-        "summary": "Store profile and active branches",
+        "summary": "Store profile, active branches and shipping fee",
         "description": "Public. Cache-Control: no-store, so a saved change is visible on the next request.",
         "security": [],
         "responses": {
@@ -16512,7 +17345,8 @@
                       "phone": "028 1234 5678",
                       "openingHours": "08:00-21:00"
                     }
-                  ]
+                  ],
+                  "shippingFee": 30000
                 }
               }
             }
@@ -21662,6 +22496,18 @@
           },
           "payment": {
             "$ref": "#/components/schemas/BuyerOrderPaymentResponse"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderTimelineEvent"
+            },
+            "description": "Chronological server-confirmed status events without administrator identity."
+          },
+          "lastUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Timestamp of the latest timeline event, or the placement time if the timeline is empty."
           }
         },
         "required": [
@@ -21684,7 +22530,9 @@
           "paymentMethodId",
           "note",
           "pointsUsedVnd",
-          "cashPayableVnd"
+          "cashPayableVnd",
+          "timeline",
+          "lastUpdatedAt"
         ],
         "additionalProperties": false
       },
@@ -22286,7 +23134,7 @@
           "voucher"
         ],
         "additionalProperties": false,
-        "description": "Immutable historical v2 replay shape. New purchases use v3; existing v1/v2 bodies remain unchanged."
+        "description": "Immutable historical v2 replay shape. A replay preserves the original receipt."
       },
       "SkippedCheckoutItem": {
         "type": "object",
@@ -22490,7 +23338,7 @@
             "properties": {
               "amount": {
                 "type": "integer",
-                "const": 30000
+                "minimum": 0
               },
               "currency": {
                 "type": "string",
@@ -23312,7 +24160,7 @@
             "properties": {
               "amount": {
                 "type": "integer",
-                "const": 30000
+                "minimum": 0
               },
               "currency": {
                 "type": "string",
@@ -23431,7 +24279,7 @@
           "voucher"
         ],
         "additionalProperties": false,
-        "description": "Current new-purchase shape. Pricing, order, voucher and reservation share one captured instant; later replay never enriches or recalculates the stored receipt."
+        "description": "Immutable historical v3 replay shape. A replay preserves the original receipt."
       },
       "AdminCatalogGallery": {
         "type": "object",
@@ -24363,6 +25211,20 @@
               "format": "uuid"
             },
             "description": "Published products, in display order."
+          },
+          "shippingFee": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000,
+            "description": "Shipping fee in whole VND."
+          },
+          "paymentMethods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorePaymentMethodToggle"
+            },
+            "minItems": 1,
+            "maxItems": 20
           }
         }
       },
@@ -24441,7 +25303,9 @@
           "branches",
           "banners",
           "featuredProductIds",
-          "featuredProducts"
+          "featuredProducts",
+          "shippingFee",
+          "paymentMethods"
         ],
         "properties": {
           "version": {
@@ -24491,6 +25355,18 @@
               "$ref": "#/components/schemas/ProductListingItem"
             },
             "description": "Cards for featured products that are still published."
+          },
+          "shippingFee": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000,
+            "description": "Shipping fee in whole VND."
+          },
+          "paymentMethods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreConfiguredPaymentMethod"
+            }
           }
         }
       },
@@ -24529,7 +25405,7 @@
                 },
                 "snapshot": {
                   "type": "object",
-                  "description": "Saved configuration of that version."
+                  "description": "Saved configuration of that version. Revisions created after shipping and payment configuration was introduced include shippingFee and paymentMethods."
                 }
               }
             }
@@ -24553,7 +25429,8 @@
         "type": "object",
         "required": [
           "store",
-          "branches"
+          "branches",
+          "shippingFee"
         ],
         "properties": {
           "store": {
@@ -24591,6 +25468,12 @@
                 }
               }
             }
+          },
+          "shippingFee": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000,
+            "description": "Shipping fee in whole VND."
           }
         }
       },
@@ -24642,6 +25525,713 @@
             "items": {
               "$ref": "#/components/schemas/ProductListingItem"
             }
+          }
+        }
+      },
+      "BrandListItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CategoryFilterMetadata": {
+        "type": "object",
+        "required": [
+          "categoryId",
+          "categoryName",
+          "brands",
+          "priceRange",
+          "specifications"
+        ],
+        "properties": {
+          "categoryId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "brands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrandListItem"
+            }
+          },
+          "priceRange": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CategoryFilterPriceBounds"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "specifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategorySpecificationFacet"
+            }
+          }
+        }
+      },
+      "CategoryFilterPriceBounds": {
+        "type": "object",
+        "required": [
+          "min",
+          "max",
+          "currency"
+        ],
+        "properties": {
+          "min": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "max": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "currency": {
+            "type": "string",
+            "const": "VND"
+          }
+        }
+      },
+      "CategorySpecificationFacet": {
+        "type": "object",
+        "required": [
+          "key",
+          "type",
+          "unit",
+          "operators",
+          "values",
+          "minValue",
+          "maxValue"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "quantity",
+              "text",
+              "boolean"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operators": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minValue": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "maxValue": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "RecentlyViewedItem": {
+        "type": "object",
+        "required": [
+          "product",
+          "viewedAt"
+        ],
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/ProductListingItem"
+          },
+          "viewedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RecentlyViewedPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecentlyViewedItem"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          }
+        }
+      },
+      "AdminSalesStatistics": {
+        "type": "object",
+        "required": [
+          "period",
+          "asOf",
+          "summary",
+          "refundSummary",
+          "paymentBreakdown",
+          "statusBreakdown",
+          "comparison",
+          "unlinkedProducts",
+          "dailyTrend",
+          "topProducts"
+        ],
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/AdminSalesStatisticsPeriod"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AdminSalesStatisticsSummary"
+          },
+          "refundSummary": {
+            "$ref": "#/components/schemas/AdminSalesRefundSummary"
+          },
+          "paymentBreakdown": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSalesPaymentBreakdown"
+            }
+          },
+          "statusBreakdown": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSalesStatusBreakdown"
+            }
+          },
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminSalesPeriodComparison"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when compare=false."
+          },
+          "unlinkedProducts": {
+            "$ref": "#/components/schemas/AdminSalesStatisticsUnlinkedProducts"
+          },
+          "dailyTrend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSalesDailyTrend"
+            }
+          },
+          "topProducts": {
+            "$ref": "#/components/schemas/AdminSalesTopProductPage"
+          }
+        }
+      },
+      "AdminSalesStatisticsPeriod": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "timezone"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminSalesStatisticsSummary": {
+        "type": "object",
+        "required": [
+          "ordersPlaced",
+          "completedOrders",
+          "cancelledOrders",
+          "completedUnitsSold",
+          "grossMerchandiseValue",
+          "voucherDiscountTotal",
+          "shippingFeeTotal",
+          "netRevenue",
+          "completedOrderValue",
+          "netRevenueAfterRefunds",
+          "averageOrderValue",
+          "pointsRedeemedRevenue",
+          "cashRevenue"
+        ],
+        "properties": {
+          "ordersPlaced": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "completedOrders": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "cancelledOrders": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "completedUnitsSold": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "grossMerchandiseValue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "voucherDiscountTotal": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "shippingFeeTotal": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "netRevenue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "completedOrderValue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "netRevenueAfterRefunds": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "averageOrderValue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SellingPrice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when there are no completed orders."
+          },
+          "pointsRedeemedRevenue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "cashRevenue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          }
+        }
+      },
+      "AdminSalesRefundSummary": {
+        "type": "object",
+        "required": [
+          "orderRefundCount",
+          "orderRefundAmount",
+          "paymentCreditCount",
+          "paymentCreditAmount",
+          "cashOutCount",
+          "cashOutAmount"
+        ],
+        "properties": {
+          "orderRefundCount": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "orderRefundAmount": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "paymentCreditCount": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "paymentCreditAmount": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "cashOutCount": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "cashOutAmount": {
+            "$ref": "#/components/schemas/SellingPrice"
+          }
+        }
+      },
+      "AdminSalesPaymentBreakdown": {
+        "type": "object",
+        "required": [
+          "methodCode",
+          "completedOrders",
+          "netRevenue",
+          "completedOrderValue"
+        ],
+        "properties": {
+          "methodCode": {
+            "type": "string",
+            "description": "LEGACY identifies orders without a linked payment method."
+          },
+          "completedOrders": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "netRevenue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "completedOrderValue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          }
+        }
+      },
+      "AdminSalesStatusBreakdown": {
+        "type": "object",
+        "required": [
+          "status",
+          "orderCount",
+          "payableTotal",
+          "netMerchandiseTotal"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "orderCount": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "payableTotal": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "netMerchandiseTotal": {
+            "$ref": "#/components/schemas/SellingPrice"
+          }
+        }
+      },
+      "AdminSalesPeriodComparison": {
+        "type": "object",
+        "required": [
+          "previousPeriod",
+          "previousSummary",
+          "growthPct"
+        ],
+        "properties": {
+          "previousPeriod": {
+            "$ref": "#/components/schemas/AdminSalesStatisticsPeriod"
+          },
+          "previousSummary": {
+            "$ref": "#/components/schemas/AdminSalesStatisticsSummary"
+          },
+          "growthPct": {
+            "$ref": "#/components/schemas/AdminSalesGrowth"
+          }
+        }
+      },
+      "AdminSalesGrowth": {
+        "type": "object",
+        "required": [
+          "netRevenuePct",
+          "completedOrdersPct",
+          "ordersPlacedPct",
+          "cancelledOrdersPct",
+          "completedUnitsSoldPct",
+          "averageOrderValuePct"
+        ],
+        "properties": {
+          "netRevenuePct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "completedOrdersPct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ordersPlacedPct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cancelledOrdersPct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "completedUnitsSoldPct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "averageOrderValuePct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "description": "Percentage changes against the previous period. Null when the baseline is zero or a required value is unavailable."
+      },
+      "AdminSalesStatisticsUnlinkedProducts": {
+        "type": "object",
+        "required": [
+          "unitsSold",
+          "merchandiseSalesValue",
+          "revenueContributionPct"
+        ],
+        "properties": {
+          "unitsSold": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "merchandiseSalesValue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "revenueContributionPct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "AdminSalesDailyTrend": {
+        "type": "object",
+        "required": [
+          "date",
+          "completedOrders",
+          "netRevenue",
+          "completedOrderValue",
+          "unitsSold"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "completedOrders": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "netRevenue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "completedOrderValue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "unitsSold": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "AdminSalesTopProduct": {
+        "type": "object",
+        "required": [
+          "productId",
+          "productNameSnapshot",
+          "primarySku",
+          "status",
+          "onHand",
+          "unitsSold",
+          "merchandiseSalesValue",
+          "revenueContributionPct"
+        ],
+        "properties": {
+          "productId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "productNameSnapshot": {
+            "type": "string"
+          },
+          "primarySku": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "onHand": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "unitsSold": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "merchandiseSalesValue": {
+            "$ref": "#/components/schemas/SellingPrice"
+          },
+          "revenueContributionPct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "AdminSalesTopProductPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSalesTopProduct"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          }
+        }
+      },
+      "OrderTimelineEvent": {
+        "type": "object",
+        "required": [
+          "status",
+          "occurredAt"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StorePaymentMethodToggle": {
+        "type": "object",
+        "required": [
+          "code",
+          "enabled"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Configured payment method code, such as COD or VNPAY."
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StoreConfiguredPaymentMethod": {
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "enabled",
+          "integrationAvailable"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "integrationAvailable": {
+            "type": "boolean",
+            "description": "Whether the runtime integration is available. VNPAY requires server-side configuration."
           }
         }
       }
