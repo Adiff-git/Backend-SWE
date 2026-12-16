@@ -62,4 +62,26 @@ class VoucherControllerTest {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/me/vouchers").with(jwt()).content("{}" )).andExpect(status().isBadRequest());
         mvc.perform(put("/api/me/vouchers").with(jwt()).contentType("application/json").content("{}" )).andExpect(status().isForbidden());
     }
+    @Test void claim_shouldRequireCartPermissionAndReturnCreatedOrExisting() throws Exception {
+        var claims = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/me/vouchers/claims");
+        mvc.perform(claims.contentType("application/json").content("{\"code\":\"TEN\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/me/vouchers/claims").with(jwt().authorities(java.util.List.of()))
+            .contentType("application/json").content("{\"code\":\"TEN\"}")).andExpect(status().isForbidden());
+        verifyNoInteractions(service);
+        var detail = org.mockito.Mockito.mock(com.example.demo.voucher.dto.response.VoucherWalletDetail.class);
+        when(service.claimVoucherCode(1L, " ten ")).thenReturn(new CartVoucherService.ClaimedVoucher(detail, true));
+        when(service.claimVoucherCode(1L, "TEN")).thenReturn(new CartVoucherService.ClaimedVoucher(detail, false));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/me/vouchers/claims").with(jwt().authorities(new SimpleGrantedAuthority("MANAGE_CART")))
+            .contentType("application/json").content("{\"code\":\" ten \"}")).andExpect(status().isCreated())
+            .andExpect(header().string("Cache-Control","private, no-store"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/me/vouchers/claims").with(jwt().authorities(new SimpleGrantedAuthority("MANAGE_CART")))
+            .contentType("application/json").content("{\"code\":\"TEN\"}")).andExpect(status().isOk());
+    }
+    @Test void claim_shouldExposeRetryAfterWhenRateLimited() throws Exception {
+        when(service.claimVoucherCode(1L, "TEN")).thenThrow(new com.example.demo.voucher.exception.VoucherCodeRateLimitedException(17));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/me/vouchers/claims").with(jwt().authorities(new SimpleGrantedAuthority("MANAGE_CART")))
+            .contentType("application/json").content("{\"code\":\"TEN\"}")).andExpect(status().isTooManyRequests())
+            .andExpect(header().string("Retry-After","17"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.retryAfterSeconds").value(17));
+    }
 }

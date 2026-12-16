@@ -172,7 +172,7 @@ class ProductSearchRequestTest {
     @Test
     void fixedSortValuesAndCriteriaRetainExactAmounts() {
         assertThat(ProductSearchSort.values()).extracting(ProductSearchSort::getParameterValue)
-                .containsExactly("relevance", "price-asc", "price-desc", "name-asc", "name-desc");
+                .containsExactly("relevance", "popular", "price-asc", "price-desc", "name-asc", "name-desc");
         BigInteger price = new BigInteger("123456789012345678901234567890");
         ProductSearchCriteria criteria = ProductSearchCriteria.builder().minPrice(price).build();
         assertThat(criteria.getMinPrice()).isEqualTo(price);

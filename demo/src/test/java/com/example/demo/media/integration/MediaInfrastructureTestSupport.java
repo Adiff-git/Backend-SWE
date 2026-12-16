@@ -4,6 +4,7 @@ import com.example.demo.user.integration.PostgresTestSupport;
 import java.util.UUID;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.annotation.DirtiesContext;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +18,7 @@ import org.testcontainers.utility.DockerImageName;
 
 /** A separate disposable S3 endpoint; never falls back to developer infrastructure. */
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
+@TestPropertySource(properties = "spring.datasource.url=jdbc:tc:postgresql:17-alpine:///media_integration")
 public abstract class MediaInfrastructureTestSupport extends PostgresTestSupport {
     protected static final LocalStackContainer STORAGE = new LocalStackContainer(
             DockerImageName.parse("localstack/localstack:4.14.0"))

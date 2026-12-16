@@ -2,6 +2,7 @@ package com.example.demo.order.controller;
 
 import com.example.demo.fixture.order.OrderFixtures;
 import com.example.demo.order.entity.OrderStatus;
+import com.example.demo.testdata.order.OrderTestData;
 import com.example.demo.user.service.UserService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -26,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test")
@@ -79,7 +81,7 @@ class OrderControllerIT {
             OrderFixtures.corpus(entities,owner,125);
             OrderFixtures.corpus(entities,OrderFixtures.customer(entities).getId(),25);
         });
-        jdbc.update("UPDATE orders SET payable_total=id%7,placed_at=placed_at-(id%3)*INTERVAL '1 second'");
+        jdbc.update("UPDATE orders SET payable_total=id%7,cash_payable_vnd=id%7,placed_at=placed_at-(id%3)*INTERVAL '1 second'");
         for (String filter : List.of("", "PENDING","CONFIRMED","SHIPPING","COMPLETED","CANCELLED","FAILED")) {
             for (String sort : List.of("placedAt,asc","placedAt,desc","payableTotal,asc","payableTotal,desc")) {
                 String column = sort.startsWith("placedAt") ? "placed_at" : "payable_total";
@@ -106,6 +108,28 @@ class OrderControllerIT {
                     assertThat(actual).containsExactlyElementsOf(expected);
                 }
             }
+        }
+    }
+
+    @Test void listOrders_shouldReturnFilteredTotalsEvenPastTheLastPage() throws Exception {
+        Instant from = OrderTestData.PLACED;
+        Instant to = from.plusSeconds(60);
+        long matching = transactions.execute(s -> {
+            long id = OrderFixtures.persist(entities, owner, OrderStatus.PENDING, 1).getId();
+            OrderFixtures.persist(entities, owner, OrderStatus.CONFIRMED, 1);
+            long excluded = OrderFixtures.persist(entities, owner, OrderStatus.PENDING, 1).getId();
+            jdbc.update("UPDATE orders SET placed_at = ? WHERE id = ?", java.sql.Timestamp.from(to), excluded);
+            return id;
+        });
+        for (int page : new int[]{0, 1}) {
+            var response = mvc.perform(get("/api/me/orders").header("Authorization", token)
+                    .param("from", from.toString()).param("to", to.toString()).param("status", "PENDING")
+                    .param("size", "1").param("page", Integer.toString(page)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalItems").value(1))
+                    .andExpect(jsonPath("$.totalPages").value(1));
+            if (page == 0) response.andExpect(jsonPath("$.items[0].id").value(matching));
+            else response.andExpect(jsonPath("$.items").isEmpty());
         }
     }
 
@@ -136,7 +160,11 @@ class OrderControllerIT {
         assertThat(body.get("items").size()).isEqualTo(5);
         assertThat(body.get("deliveryAddressSnapshot").asString()).isEqualTo("Historical address");
         assertThat(body.get("completedAt").isNull()).isFalse();
-        assertThat(body.has("payment")).isFalse();
+        JsonNode payment = body.path("payment");
+        assertThat(payment.path("method").asString()).isEqualTo("COD");
+        assertThat(payment.path("status").asString()).isEqualTo("PAID");
+        assertThat(payment.path("paidAt").asString()).isEqualTo(body.path("completedAt").asString());
+        assertThat(payment.has("confirmedBy")).isFalse();
         assertThat(body.has("itemPreview")).isFalse();
         for (Long missing : List.of(foreign,Long.MAX_VALUE)) {
             JsonNode error = json.readTree(mvc.perform(get("/api/me/orders/"+missing).header("Authorization",token))

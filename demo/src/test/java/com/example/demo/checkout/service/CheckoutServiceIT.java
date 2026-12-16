@@ -131,7 +131,7 @@ class CheckoutServiceIT extends CheckoutIntegrationSupport {
             assertThat(stockReads).isEqualTo(2L*batches);
             assertThat(stockWrites).isEqualTo(2L*selectedRows);
             long voucherSql=sql.stream().filter(text -> text.matches("(?s).*\\b(?:from|join|update|into)\\s+voucher[a-z_]*\\b.*")).count();
-            assertThat(voucherSql).isEqualTo(withVoucher ? 8 : 0);
+            assertThat(voucherSql).isEqualTo(withVoucher ? 10 : 0); // includes two constant reads of capacity held by payment sessions
             long voucherAddition=voucherSql+(withVoucher ? 1 : 0); // exact captured Cart-selection clear
             // Keep the prior non-Inventory ceiling; account for exactly measured Inventory work separately.
             assertThat(statements-selectedRows-stockReads-stockWrites-voucherAddition).isLessThanOrEqualTo(40L+10L*batches);

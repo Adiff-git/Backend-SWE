@@ -40,6 +40,7 @@ public class ApiErrorFactory {
             app.getProperties().forEach(error::setProperty);
             if ("/api/me/cart/checkout".equals(path) && app.getStatus()==409
                     && !"VOUCHER_NOT_APPLICABLE".equals(app.getCode())
+                    && !"INSUFFICIENT_POINTS".equals(app.getCode())
                     && (app.getCode()==null || !app.getCode().startsWith("CHECKOUT_")))
                 error.setProperty("code","CHECKOUT_CONFLICT");
             return error;

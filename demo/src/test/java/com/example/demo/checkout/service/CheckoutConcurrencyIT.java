@@ -147,7 +147,7 @@ class CheckoutConcurrencyIT extends CheckoutIntegrationSupport {
                 await(releaseOriginal);
             }
             return result;
-        }).when(receipts).insertSuccess(anyLong(),anyString(),anyLong(),anyString(),anyLong(),anyString(),anyString(),any(Instant.class));
+        }).when(receipts).insertSuccess(anyLong(),anyString(),anyLong(),anyString(),anyLong(),org.mockito.ArgumentMatchers.anyInt(),anyString(),anyString(),any(Instant.class));
         if(race==Race.ACQUIRED_COMMIT) {
             doAnswer(invocation -> {
                 Optional<?> result=(Optional<?>)delegate.answer(invocation);

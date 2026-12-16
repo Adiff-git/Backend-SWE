@@ -169,6 +169,16 @@ def sql_identifier(value: str) -> str:
 
 
 def load_artifact(root: Path) -> dict[str, Any]:
+    manifest = validate_artifact_payload(root)
+    release=read_json(member_path(root,'release-approval.json'))
+    require(release.get('artifact_digest')==manifest['artifact_digest'] and release.get('decision')=='APPROVE'
+            and release.get('reviewer_kind')=='HUMAN' and isinstance(release.get('reviewer'),str)
+            and bool(release['reviewer'].strip()) and isinstance(release.get('reference'),str) and bool(release['reference'].strip()),
+            'ARTIFACT_REVIEW','Final artifact needs genuine detached full-digest approval')
+    return manifest
+
+
+def validate_artifact_payload(root: Path) -> dict[str, Any]:
     manifest = read_json(member_path(root, "manifest.json"))
     require(isinstance(manifest, dict) and manifest.get("contract_version") == ARTIFACT_VERSION,
             "ARTIFACT_VERSION", "Unsupported artifact contract")
@@ -209,11 +219,6 @@ def load_artifact(root: Path) -> dict[str, Any]:
     review = manifest.get("review", {})
     require(review.get("unresolved_error_count") == 0 and review.get("approved") is True,
             "ARTIFACT_REVIEW", "Artifact is not approved or has unresolved review errors")
-    release=read_json(member_path(root,'release-approval.json'))
-    require(release.get('artifact_digest')==expected and release.get('decision')=='APPROVE'
-            and release.get('reviewer_kind')=='HUMAN' and isinstance(release.get('reviewer'),str)
-            and bool(release['reviewer'].strip()) and isinstance(release.get('reference'),str) and bool(release['reference'].strip()),
-            'ARTIFACT_REVIEW','Final artifact needs genuine detached full-digest approval')
     return manifest
 
 
@@ -253,6 +258,9 @@ def validate_environment(env: dict[str, str], *, need_password: bool = False) ->
         password = env.get("DEMO_BOOTSTRAP_PASSWORD", "").encode()
         require(0 < len(password) <= 72 and not password.startswith(b"GENERATE_"),
                 "INVALID_DEMO_PASSWORD", "A private demo password of 1–72 UTF-8 bytes is required", 2)
+        admin_password = env.get("DEMO_BOOTSTRAP_ADMIN_PASSWORD", "").encode()
+        require(0 < len(admin_password) <= 72 and not admin_password.startswith(b"GENERATE_") and admin_password != password,
+                "INVALID_DEMO_PASSWORD", "A separate private admin password of 1–72 UTF-8 bytes is required", 2)
     return {"project": PROJECT, "database": DATABASE, "bucket": BUCKET, "database_user": user,
             "timeouts": {"infrastructure": timeout_seconds(env.get("BOOTSTRAP_INFRA_TIMEOUT", ""), 180),
                          "backend": timeout_seconds(env.get("BOOTSTRAP_BACKEND_TIMEOUT", ""), 600),

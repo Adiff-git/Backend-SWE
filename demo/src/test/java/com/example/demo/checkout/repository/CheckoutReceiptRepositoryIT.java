@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DataJpaTest
+@DataJpaTest(properties = "spring.datasource.url=jdbc:tc:postgresql:17-alpine:///checkout_receipt_repository")
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 class CheckoutReceiptRepositoryIT {
@@ -99,12 +99,8 @@ class CheckoutReceiptRepositoryIT {
             assertThat(committedCount(reader,owner)).isEqualTo(1); // Acquired-path fresh read.
             reader.rollback();
         } finally {
-            jdbc.update("DELETE FROM checkout_receipts WHERE order_id=?",order.id());
-            tx.executeWithoutResult(s -> {
-                jdbc.update("DELETE FROM order_items WHERE order_id=?",order.id());
-                jdbc.update("DELETE FROM orders WHERE id=?",order.id());
-            });
-            jdbc.update("DELETE FROM users WHERE id=?",owner);
+            // The committed fixture and its immutable payment are confined to this database.
+            jdbc.execute("TRUNCATE TABLE users CASCADE");
         }
     }
 

@@ -1,6 +1,7 @@
 package com.example.demo.voucher.dto.response;
 
 import com.example.demo.voucher.dto.request.AdminVoucherDefinition;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import lombok.Value;
 
@@ -17,6 +18,7 @@ public class AdminVoucherResponse {
     long grantCount;
 
     @Value
+    @Schema(name = "AdminVoucherPage")
     public static class Page {
         List<AdminVoucherResponse> items;
         int page;

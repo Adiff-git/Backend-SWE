@@ -38,7 +38,14 @@ public class GlobalExceptionHandler {
     }
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> failure(Exception failure,HttpServletRequest request) {
-        return response(factory.from(failure,request.getRequestURI()));
+        ResponseEntity<ApiError> response=response(factory.from(failure,request.getRequestURI()));
+        if(failure instanceof ApplicationException application && !application.getHeaders().isEmpty()) {
+            var headers=new org.springframework.http.HttpHeaders();
+            headers.putAll(response.getHeaders());
+            application.getHeaders().forEach(headers::set);
+            return new ResponseEntity<>(response.getBody(),headers,response.getStatusCode());
+        }
+        return response;
     }
     private ResponseEntity<ApiError> response(ApiError error) {
         ResponseEntity.BodyBuilder response = ResponseEntity.status(error.getStatus())

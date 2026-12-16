@@ -28,7 +28,8 @@ import tools.jackson.databind.json.JsonMapper;
 /** Decoded transport syntax only. Does not authorize registry keys or connect to an endpoint. */
 public final class ProductSearchParameterParser {
     private static final Set<String> PARAMETERS = Set.of(
-            "q", "page", "size", "categoryId", "brandId", "minPrice", "maxPrice", "sort", "specFilters");
+            "q", "page", "size", "categoryId", "brandId", "minPrice", "maxPrice", "sort", "specFilters",
+            "inStockOnly", "onSale", "windowDays");
     private final Validator validator;
     private final ProductSearchNormalizer normalizer = new ProductSearchNormalizer();
     private final JsonMapper json = JsonMapper.builder()
@@ -87,8 +88,17 @@ public final class ProductSearchParameterParser {
             request.setSpecFilters(raw);
             request.setSpecificationGroups(groups(raw));
         }
+        if (parameters.containsKey("inStockOnly")) { request.setInStockOnly(bool(first(parameters, "inStockOnly"))); }
+        if (parameters.containsKey("onSale")) { request.setOnSale(bool(first(parameters, "onSale"))); }
+        if (parameters.containsKey("windowDays")) { request.setPopularityWindowDays(integer(first(parameters, "windowDays"), "windowDays")); }
         if (!validator.validate(request).isEmpty()) { throw invalid("search request"); }
         return request;
+    }
+
+    private boolean bool(String raw) {
+        if ("true".equals(raw)) return true;
+        if ("false".equals(raw)) return false;
+        throw invalid("boolean parameter");
     }
 
     private List<SpecificationGroup> groups(String raw) {

@@ -8,6 +8,7 @@ import jakarta.persistence.Query;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +18,8 @@ public class OrderPageRepositoryImpl implements OrderPageRepository {
     private final EntityManager entities;
 
     @Override
-    public List<OrderReadSeed.Header> findOwnedHeadersLong(Long owner, OrderStatus status, long offset, int size, String sort) {
+    public List<OrderReadSeed.Header> findOwnedHeadersLong(Long owner, OrderStatus status, Instant from, Instant to,
+            long offset, int size, String sort) {
         String ordering = switch (sort) {
             case "placedAt,asc" -> "placed_at ASC";
             case "placedAt,desc" -> "placed_at DESC";
@@ -25,9 +27,21 @@ public class OrderPageRepositoryImpl implements OrderPageRepository {
             case "payableTotal,desc" -> "payable_total DESC";
             default -> throw new InvalidOrderRequestException();
         };
-        Query query = entities.createNativeQuery("SELECT id,order_number,placed_at,status,payable_total,merchandise_total,recipient_name_snapshot,recipient_phone_snapshot,delivery_address_snapshot,cancelled_at,completed_at,cancellation_reason,voucher_discount,voucher_snapshot::TEXT FROM orders WHERE customer_id=:owner AND (CAST(:status AS TEXT) IS NULL OR status=CAST(:status AS TEXT)) ORDER BY " + ordering + ",id ASC LIMIT :size OFFSET :offset");
+        StringBuilder sql = new StringBuilder("""
+                SELECT id, order_number, placed_at, status, payable_total, merchandise_total, recipient_name_snapshot,
+                       recipient_phone_snapshot, delivery_address_snapshot, cancelled_at, completed_at,
+                       cancellation_reason, voucher_discount, voucher_snapshot::TEXT
+                FROM orders
+                WHERE customer_id = :owner AND (CAST(:status AS TEXT) IS NULL OR status = CAST(:status AS TEXT))
+                """);
+        if (from != null) sql.append(" AND placed_at >= :placedFrom");
+        if (to != null) sql.append(" AND placed_at < :placedTo");
+        sql.append(" ORDER BY ").append(ordering).append(", id ASC LIMIT :size OFFSET :offset");
+        Query query = entities.createNativeQuery(sql.toString());
         query.setParameter("owner",owner).setParameter("status",status == null ? null : status.name())
                 .setParameter("size",size).setParameter("offset",offset);
+        if (from != null) query.setParameter("placedFrom", from.atOffset(ZoneOffset.UTC));
+        if (to != null) query.setParameter("placedTo", to.atOffset(ZoneOffset.UTC));
         List<OrderReadSeed.Header> result = new ArrayList<>();
         for (Object value : query.getResultList()) {
             Object[] row = (Object[]) value;

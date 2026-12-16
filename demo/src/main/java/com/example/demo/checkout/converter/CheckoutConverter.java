@@ -38,14 +38,20 @@ public class CheckoutConverter {
                     new com.example.demo.order.dto.response.DirectSaleSnapshot(pricing.getSalePercentage(),pricing.getSaleStartsAt(),pricing.getSaleEndsAt()),pricing.getPricedAt());
         }).toList();
         CheckoutOrderReceipt header = new CheckoutOrderReceipt(seed.getId(),seed.getOrderNumber(),seed.getCommand().getPlacedAt(),
-                OrderStatus.PENDING,seed.getCommand().getRecipientName(),seed.getCommand().getRecipientPhone(),seed.getCommand().getDeliveryAddress(),items,
+                OrderStatus.valueOf(seed.getCommand().getStatus()),seed.getCommand().getRecipientName(),seed.getCommand().getRecipientPhone(),seed.getCommand().getDeliveryAddress(),items,
                 new SellingPrice(seed.getCommand().getMerchandiseTotal(),"VND"),new SellingPrice(seed.getCommand().getPayableTotal(),"VND"));
         var command = seed.getCommand();
         var discount = new SellingPrice(command.getVoucherDiscount(), "VND");
         CheckoutOrderReceipt receipt = command.getPaymentMethodId() == null
                 ? new CheckoutOrderReceiptV2(header, discount, command.getVoucherSnapshot())
-                : new CheckoutOrderReceiptV4(header, discount, command.getVoucherSnapshot(),
-                        new SellingPrice(command.getShippingFee(), "VND"), command.getPaymentMethodId(), command.getNote());
+                : command.getPointsUsedVnd() == 0 && "PENDING".equals(command.getStatus())
+                ? new CheckoutOrderReceiptV4(header, discount, command.getVoucherSnapshot(),
+                        new SellingPrice(command.getShippingFee(), "VND"), command.getPaymentMethodId(), command.getNote())
+                : new com.example.demo.checkout.dto.response.CheckoutOrderReceiptV5(
+                        new CheckoutOrderReceiptV4(header, discount, command.getVoucherSnapshot(),
+                                new SellingPrice(command.getShippingFee(), "VND"), command.getPaymentMethodId(), command.getNote()),
+                        new SellingPrice(java.math.BigInteger.valueOf(command.getPointsUsedVnd()), "VND"),
+                        new SellingPrice(command.getPayableTotal().subtract(java.math.BigInteger.valueOf(command.getPointsUsedVnd())), "VND"));
         return new CheckoutReceiptResponse(receipt, skipped);
     }
 
@@ -69,19 +75,25 @@ public class CheckoutConverter {
     public CheckoutReceiptResponse decode(String body) {
         JsonNode root = json.readTree(body);
         JsonNode order = root.get("order");
+        if (order.has("pointsUsedVnd")) return decode(body, 5);
         if (order.has("shippingFee")) return decode(body, 4);
         return decode(body, order.get("items").get(0).has("pricingInstantSnapshot") ? 3 : order.has("voucherDiscount") ? 2 : 1);
     }
     public CheckoutReceiptResponse decode(String body, int version) {
-        if (version < 1 || version > 4) throw new IllegalStateException("Unsupported stored checkout receipt");
+        if (version < 1 || version > 5) throw new IllegalStateException("Unsupported stored checkout receipt");
         JsonNode root = json.readTree(body);
         JsonNode order = root.get("order");
         if ((version==1 && (order.has("voucherDiscount") || order.has("voucher")))
             || (version>=2 && (!order.has("voucherDiscount") || !order.has("voucher")))) throw new IllegalStateException("Receipt version/shape mismatch");
         for (String field : List.of("shippingFee", "paymentMethodId", "note")) {
-            if (order.has(field) != (version == 4)) throw new IllegalStateException("Receipt version/shape mismatch");
+            if (order.has(field) != (version >= 4)) throw new IllegalStateException("Receipt version/shape mismatch");
         }
-        if (!"PENDING".equals(order.get("status").asText())) throw new IllegalStateException("Invalid immutable receipt state");
+        for (String field : List.of("pointsUsedVnd", "cashPayableVnd")) {
+            if (order.has(field) != (version == 5)) throw new IllegalStateException("Receipt version/shape mismatch");
+        }
+        String status = order.get("status").asText();
+        // Only a receipt with points (v5) can describe a VNPAY order, which is created already confirmed.
+        if (!"PENDING".equals(status) && !(version == 5 && "CONFIRMED".equals(status))) throw new IllegalStateException("Invalid immutable receipt state");
         List<CheckoutItemReceipt> items = new ArrayList<>();
         for (JsonNode item : order.get("items")) {
             Map<String,String> options = new HashMap<>();
@@ -107,16 +119,20 @@ public class CheckoutConverter {
             skipped.add(new SkippedCheckoutItem(item.get("cartItemId").longValue(),SkippedCheckoutItem.Reason.valueOf(item.get("reason").asText())));
         }
         CheckoutOrderReceipt header = new CheckoutOrderReceipt(order.get("id").longValue(),order.get("orderNumber").asText(),
-                Instant.parse(order.get("placedAt").asText()),OrderStatus.PENDING,order.get("recipientNameSnapshot").asText(),
+                Instant.parse(order.get("placedAt").asText()),OrderStatus.valueOf(status),order.get("recipientNameSnapshot").asText(),
                 order.get("recipientPhoneSnapshot").asText(),order.get("deliveryAddressSnapshot").asText(),items,
                 money(order.get("merchandiseTotal")),money(order.get("payableTotal")));
         if (version>=2) {
             var snapshot=order.get("voucher").isNull() ? null : json.treeToValue(order.get("voucher"),com.example.demo.voucher.dto.response.VoucherSnapshot.class);
             var discount = money(order.get("voucherDiscount"));
-            header = version == 4
+            CheckoutOrderReceipt v4 = version >= 4
                     ? new CheckoutOrderReceiptV4(header, discount, snapshot, money(order.get("shippingFee")),
                             order.get("paymentMethodId").longValue(), order.get("note").isNull() ? null : order.get("note").asText())
                     : new CheckoutOrderReceiptV2(header, discount, snapshot);
+            header = version == 5
+                    ? new com.example.demo.checkout.dto.response.CheckoutOrderReceiptV5((CheckoutOrderReceiptV4) v4,
+                            money(order.get("pointsUsedVnd")), money(order.get("cashPayableVnd")))
+                    : v4;
         }
         return new CheckoutReceiptResponse(header,skipped);
     }

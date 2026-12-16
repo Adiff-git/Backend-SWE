@@ -49,6 +49,10 @@ public class ProductSearchRequest {
     private String specFilters;
     @Size(min = 1, max = 8)
     private List<@NotNull @Valid SpecificationGroup> specificationGroups;
+    private Boolean inStockOnly;
+    private Boolean onSale;
+    @Min(1) @Max(365)
+    private Integer popularityWindowDays;
     @Getter(AccessLevel.NONE)
     private final Set<String> explicitlyNullFields = new HashSet<>();
 
@@ -65,6 +69,9 @@ public class ProductSearchRequest {
         supplied("specificationGroups", value);
         specificationGroups = value;
     }
+    public void setInStockOnly(Boolean value) { supplied("inStockOnly", value); inStockOnly = value; }
+    public void setOnSale(Boolean value) { supplied("onSale", value); onSale = value; }
+    public void setPopularityWindowDays(Integer value) { supplied("popularityWindowDays", value); popularityWindowDays = value; }
 
     private void supplied(String field, Object value) {
         if (value == null) {

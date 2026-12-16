@@ -25,7 +25,7 @@ public class CartRequestReader {
         else if (type == UpdateCartQuantityRequest.class) required = Set.of("quantity");
         else if (type == ChangeCartVariantRequest.class) required = Set.of("productVariantId");
         else if (type == CartSelectionRequest.class) required = Set.of("selected");
-        else if (type == com.example.demo.cart.dto.request.ApplyCartVoucherRequest.class) required = Set.of("walletEntitlementId");
+        else if (type == com.example.demo.cart.dto.request.ApplyCartVoucherRequest.class) required = Set.of("walletEntitlementId", "code");
         else throw new InvalidCartRequestException();
         try (JsonParser parser = json.createParser(body)) {
             if (parser.nextToken() != JsonToken.START_OBJECT) throw new InvalidCartRequestException();
@@ -43,12 +43,19 @@ public class CartRequestReader {
                     if (quantity < 1 || quantity > 999) throw new InvalidCartRequestException();
                 } else if ("walletEntitlementId".equals(field)) {
                     if (value != JsonToken.VALUE_NUMBER_INT || !parser.getText().matches("[1-9][0-9]*") || Long.parseLong(parser.getText())<=0) throw new InvalidCartRequestException();
+                } else if ("code".equals(field)) {
+                    if (value != JsonToken.VALUE_STRING) throw new InvalidCartRequestException();
+                    String code = parser.getString();
+                    if (code.isBlank() || code.length() > 128) throw new InvalidCartRequestException();
                 } else if ("productVariantId".equals(field)) {
                     if (value != JsonToken.VALUE_STRING || !parser.getString().matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
                         throw new InvalidCartRequestException();
                 } else { throw new InvalidCartRequestException(); }
             }
-            if (parser.nextToken() != null || !fields.equals(required)) throw new InvalidCartRequestException();
+            // A voucher selection names either an owned entitlement or a code, never both.
+            boolean complete = type == com.example.demo.cart.dto.request.ApplyCartVoucherRequest.class
+                    ? fields.size() == 1 : fields.equals(required);
+            if (parser.nextToken() != null || !complete) throw new InvalidCartRequestException();
         } catch (InvalidCartRequestException invalid) { throw invalid; }
         catch (RuntimeException malformed) { throw new InvalidCartRequestException(); }
     }

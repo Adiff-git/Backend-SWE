@@ -85,11 +85,13 @@ public class AuthSecurityConfiguration {
                     var grants = actor.getAuthorities().stream().map(org.springframework.security.core.GrantedAuthority::getAuthority).toList();
                     return new org.springframework.security.authorization.AuthorizationDecision(grants.contains("ROLE_USER") && !grants.contains("ROLE_ADMIN"));
                 })
-                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/behavior","/api/me/recommendations").access((authentication, context) -> {
+                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/behavior","/api/me/recommendations","/api/me/recently-viewed").access((authentication, context) -> {
                     var grants = authentication.get().getAuthorities().stream().map(org.springframework.security.core.GrantedAuthority::getAuthority).toList();
                     return new org.springframework.security.authorization.AuthorizationDecision(grants.contains("ROLE_USER") && !grants.contains("ROLE_ADMIN"));
                 })
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/recommendations").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/store","/api/homepage").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/chat").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/admin/behavior/overview").hasAuthority("ROLE_ADMIN")
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/vouchers","/api/me/vouchers/*").authenticated()
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/orders","/api/me/orders/*").hasAuthority("MANAGE_ORDER")
@@ -99,7 +101,12 @@ public class AuthSecurityConfiguration {
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/reviews").hasAuthority("MANAGE_ORDER")
                 .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/me/orders/*/cancel").hasAuthority("MANAGE_ORDER")
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/payment-methods").hasAuthority("MANAGE_CHECKOUT")
+                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/points","/api/me/points/ledger").hasAuthority("MANAGE_CHECKOUT")
                 .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/me/cart/checkout").hasAuthority("MANAGE_CHECKOUT")
+                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/checkout/payments/*").hasAuthority("MANAGE_CHECKOUT")
+                // Provider callbacks carry no session. The signature is their only credential.
+                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/payments/vnpay/ipn","/api/payments/vnpay/return").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/me/vouchers/claims").hasAuthority("MANAGE_CART")
                 .requestMatchers(org.springframework.http.HttpMethod.PUT,"/api/me/cart/voucher").hasAuthority("MANAGE_CART")
                 .requestMatchers(org.springframework.http.HttpMethod.DELETE,"/api/me/cart/voucher").hasAuthority("MANAGE_CART")
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/me/cart").hasAuthority("MANAGE_CART")
@@ -116,6 +123,7 @@ public class AuthSecurityConfiguration {
                 .requestMatchers("/api/me/addresses","/api/me/addresses/**").hasAuthority("MANAGE_ADDRESS")
                 .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/users/*").authenticated()
                 .requestMatchers(org.springframework.http.HttpMethod.PUT,"/api/auth/password").authenticated()
+                .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/auth/account/deactivate").authenticated()
                 .anyRequest().denyAll())
         .oauth2ResourceServer(o->o.bearerTokenResolver(resolver).authenticationEntryPoint(entry).accessDeniedHandler(denied).jwt(jwt->jwt.jwtAuthenticationConverter(converter)));
         return http.build();
