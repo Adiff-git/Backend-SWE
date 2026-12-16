@@ -15,6 +15,6 @@ public class CancelOrderRequest {
 
     @AssertTrue(message = "Cancellation reason exceeds 500 Unicode code points")
     public boolean isReasonValid() {
-        return reason == null || reason.codePointCount(0,reason.length()) <= MAX_REASON_CODE_POINTS;
+        return reason == null || (reason.codePointCount(0,reason.length()) <= MAX_REASON_CODE_POINTS && reason.indexOf('\0') < 0);
     }
 }

@@ -5,9 +5,13 @@ import com.example.demo.order.exception.InvalidOrderRequestException;
 
 public record AdminOrderStatusRequest(OrderStatus status, CancelOrderRequest cancellation) {
     public AdminOrderStatusRequest {
-        if (status != OrderStatus.CANCELLED && status != OrderStatus.COMPLETED
+        boolean supported = status == OrderStatus.CONFIRMED
+                || status == OrderStatus.SHIPPING
+                || status == OrderStatus.COMPLETED
+                || status == OrderStatus.CANCELLED;
+        if (!supported
                 || cancellation == null || !cancellation.isReasonValid()
-                || status == OrderStatus.COMPLETED && cancellation.getReason() != null
+                || status != OrderStatus.CANCELLED && cancellation.getReason() != null
                 || cancellation.getReason() != null && cancellation.getReason().indexOf(0) >= 0) {
             throw new InvalidOrderRequestException();
         }

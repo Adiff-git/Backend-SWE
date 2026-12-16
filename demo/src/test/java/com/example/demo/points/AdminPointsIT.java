@@ -192,6 +192,37 @@ class AdminPointsIT extends PostgresTestSupport {
         assertThat(send("GET", "/api/me/points/ledger", null, null, null).statusCode()).isEqualTo(401);
     }
 
+    @Test
+    void adminViewReadsConsistentBalanceAndLedgerSnapshotUnderConcurrentWrites() throws Exception {
+        var admin = actor(true);
+        var buyer = actor(false);
+        var emptyView = get(path(buyer), admin, 200);
+        assertThat(emptyView.path("balanceVnd").asLong()).isZero();
+        assertThat(emptyView.path("ledger").path("items").isEmpty()).isTrue();
+
+        fund(buyer, 100_000);
+        try (var pool = Executors.newFixedThreadPool(4)) {
+            var writer = pool.submit(() -> {
+                for (int i = 0; i < 20; i++) {
+                    post(path(buyer) + "/cash-out", admin, key(), body(1_000, "Concurrent " + i), 200);
+                }
+                return null;
+            });
+            var readers = List.of(0, 1, 2).stream().map(r -> pool.submit(() -> {
+                for (int i = 0; i < 20; i++) {
+                    var view = get(path(buyer), admin, 200);
+                    long observedBalance = view.path("balanceVnd").asLong();
+                    var items = view.path("ledger").path("items");
+                    assertThat(items.isEmpty()).isFalse();
+                    assertThat(observedBalance).isEqualTo(items.get(0).path("balanceAfterVnd").asLong());
+                }
+                return null;
+            })).toList();
+            writer.get();
+            for (var reader : readers) reader.get();
+        }
+    }
+
     private void fund(Actor actor, long amount) {
         wallet.creditPayment(actor.id(), amount, VnpayPaymentFixtures.session(jdbc, actor.id()));
     }

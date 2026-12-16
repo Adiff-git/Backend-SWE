@@ -60,7 +60,7 @@ public class AdminOrderRequestReader {
                 throw new InvalidOrderRequestException();
             }
             OrderStatus target = OrderStatus.valueOf(status.asString());
-            if (target == OrderStatus.COMPLETED && !reason.isMissingNode()) throw new InvalidOrderRequestException();
+            if (target != OrderStatus.CANCELLED && !reason.isMissingNode()) throw new InvalidOrderRequestException();
             return new AdminOrderStatusRequest(target, new CancelOrderRequest(reason.isString() ? reason.asString() : null));
         } catch (tools.jackson.core.JacksonException | IllegalArgumentException invalid) {
             throw new InvalidOrderRequestException();

@@ -37,6 +37,17 @@ public class OrderCancellationRequestRepository {
 
     public Optional<CancellationRequestResponse> findOpen(long orderId) { return one(SELECT + "WHERE r.order_id=:id AND r.state='REQUESTED'", orderId); }
 
+    /** Locks the open request row of an order, if any. The order lock was taken first. */
+    public Optional<CancellationRequestResponse> lockOpen(long orderId) {
+        return one(SELECT + "WHERE r.order_id=:id AND r.state='REQUESTED' FOR UPDATE OF r", orderId);
+    }
+
+    /** Refunded points recorded in point_ledger for a cancelled paid order (covers direct admin cancellations without a request). */
+    public Optional<Long> refundedAmount(long orderId) {
+        return jdbc.sql("SELECT amount FROM point_ledger WHERE entry_type='ORDER_REFUND' AND order_id=:id")
+                .param("id", orderId).query(Long.class).optional();
+    }
+
     /** The newest request of the order, whatever its state. */
     public Optional<CancellationRequestResponse> findLatest(long orderId) {
         return one(SELECT + "WHERE r.order_id=:id ORDER BY r.id DESC LIMIT 1", orderId);

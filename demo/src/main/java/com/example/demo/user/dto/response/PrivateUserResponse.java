@@ -18,4 +18,5 @@ public class PrivateUserResponse {
     private java.time.Instant joinedAt;
     private UUID profileImageId;
     private String profileImageUrl;
+    private java.util.List<String> roles = java.util.List.of();
 }

@@ -36,12 +36,24 @@ class AdminOrderRequestReaderTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "null", "{\"status\":5}", "{\"status\":\"SHIPPING\"}",
+    @ValueSource(strings = {"{}", "null", "{\"status\":5}", "{\"status\":\"PENDING\"}", "{\"status\":\"FAILED\"}",
+        "{\"status\":\"CONFIRMED\",\"reason\":null}", "{\"status\":\"SHIPPING\",\"reason\":\"track\"}",
         "{\"status\":\"COMPLETED\",\"reason\":null}", "{\"status\":\"CANCELLED\",\"actorId\":1}",
+        "{\"status\":\"CANCELLED\",\"reason\":\"bad\\u0000null\"}",
         "{\"status\":\"CANCELLED\",\"status\":\"COMPLETED\"}", "{\"status\":\"CANCELLED\"}{}"})
     void status_shouldRejectUnsupportedOrAmbiguousInput(String body) {
         assertThatThrownBy(() -> reader.status(body.getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOf(InvalidOrderRequestException.class);
+    }
+
+    @Test
+    void status_shouldAcceptForwardProgressionCommands() {
+        assertThat(reader.status("{\"status\":\"CONFIRMED\"}".getBytes(StandardCharsets.UTF_8)).status())
+                .isEqualTo(OrderStatus.CONFIRMED);
+        assertThat(reader.status("{\"status\":\"SHIPPING\"}".getBytes(StandardCharsets.UTF_8)).status())
+                .isEqualTo(OrderStatus.SHIPPING);
+        assertThat(reader.status("{\"status\":\"COMPLETED\"}".getBytes(StandardCharsets.UTF_8)).status())
+                .isEqualTo(OrderStatus.COMPLETED);
     }
 
     @Test

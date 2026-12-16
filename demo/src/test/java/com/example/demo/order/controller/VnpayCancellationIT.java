@@ -141,7 +141,9 @@ class VnpayCancellationIT extends CheckoutIntegrationSupport {
         mvc.perform(get("/api/admin/order-cancellation-requests?status=REQUESTED").header("Authorization", admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(patch("/api/admin/orders/" + order + "/status").header("Authorization", admin).contentType("application/json")
-                .content("{\"status\":\"CANCELLED\"}")).andExpect(status().isConflict());
+                .content("{\"status\":\"CANCELLED\"}")).andExpect(status().isBadRequest());
+        mvc.perform(patch("/api/admin/orders/" + order + "/status").header("Authorization", admin).contentType("application/json")
+                .content("{\"status\":\"SHIPPING\"}")).andExpect(status().isConflict());
         mvc.perform(patch("/api/admin/orders/" + order + "/status").header("Authorization", admin).contentType("application/json")
                 .content("{\"status\":\"COMPLETED\"}")).andExpect(status().isConflict());
 
@@ -167,6 +169,10 @@ class VnpayCancellationIT extends CheckoutIntegrationSupport {
                 .get("id").longValue();
         admin = adminToken();
         mvc.perform(post("/api/admin/order-cancellation-requests/" + request + "/reject").header("Authorization", admin)
+                .contentType("application/json").content("{\"reason\":\"Bad\\u0000Null\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ORDER_REQUEST"));
+        mvc.perform(post("/api/admin/order-cancellation-requests/" + request + "/reject").header("Authorization", admin)
                 .contentType("application/json").content("{\"reason\":\"Already packed\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("REJECTED")).andExpect(jsonPath("$.rejectionReason").value("Already packed"));
         mvc.perform(post("/api/admin/order-cancellation-requests/" + request + "/reject").header("Authorization", admin)).andExpect(status().isOk());
@@ -188,5 +194,66 @@ class VnpayCancellationIT extends CheckoutIntegrationSupport {
         mvc.perform(cancel(cod, "No longer needed")).andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id=?", String.class, cod)).isEqualTo("CANCELLED");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM order_cancellation_requests WHERE user_id=?", Long.class, fixture.owner())).isZero();
+    }
+
+    @Test
+    void adminDirectVnpayCancellation_shouldRefundPointsRecordAdminAndSynchronizeOpenRequest() throws Exception {
+        long orderWithRequest = paidOrder("Admin_direct_vnpay_01");
+        long before = balance();
+        long reqId = json.readTree(mvc.perform(cancel(orderWithRequest, "Buyer asked first"))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString()).get("id").longValue();
+        admin = adminToken();
+
+        mvc.perform(patch("/api/admin/orders/" + orderWithRequest + "/status").header("Authorization", admin)
+                .contentType("application/json").content("{\"status\":\"CANCELLED\",\"reason\":\"Stock damaged\"}"))
+                .andExpect(status().isNoContent());
+        // Idempotent replay
+        mvc.perform(patch("/api/admin/orders/" + orderWithRequest + "/status").header("Authorization", admin)
+                .contentType("application/json").content("{\"status\":\"CANCELLED\",\"reason\":\"Stock damaged\"}"))
+                .andExpect(status().isNoContent());
+
+        assertThat(balance()).isEqualTo(before + PAYABLE);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM point_ledger WHERE entry_type='ORDER_REFUND' AND order_id=?",
+                Long.class, orderWithRequest)).isOne();
+        assertThat(jdbc.queryForObject("SELECT admin_id FROM point_ledger WHERE entry_type='ORDER_REFUND' AND order_id=?",
+                Long.class, orderWithRequest)).isNotNull();
+        mvc.perform(get("/api/admin/order-cancellation-requests/" + reqId).header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("REFUNDED"))
+                .andExpect(jsonPath("$.creditedVnd").value(PAYABLE));
+        mvc.perform(post("/api/admin/order-cancellation-requests/" + reqId + "/reject").header("Authorization", admin))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void adminDirectVnpayCancellationWithoutBuyerRequest_shouldRefundPointsAndExposeCreditedAmount() throws Exception {
+        long directOrder = paidOrder("Admin_direct_vnpay_02");
+        long balanceBefore = balance();
+        admin = adminToken();
+
+        mvc.perform(patch("/api/admin/orders/" + directOrder + "/status").header("Authorization", admin)
+                .contentType("application/json").content("{\"status\":\"CANCELLED\",\"reason\":\"Unreachable recipient\"}"))
+                .andExpect(status().isNoContent());
+        assertThat(balance()).isEqualTo(balanceBefore + PAYABLE);
+        mvc.perform(get("/api/me/orders/" + directOrder).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.creditedVnd").value(PAYABLE));
+    }
+
+    @Test
+    void adminVnpayShippingTransition_shouldBlockSubsequentDirectCancellation() throws Exception {
+        long shippedOrder = paidOrder("Admin_direct_vnpay_03");
+        admin = adminToken();
+
+        mvc.perform(patch("/api/admin/orders/" + shippedOrder + "/status").header("Authorization", admin)
+                .contentType("application/json").content("{\"status\":\"SHIPPING\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(patch("/api/admin/orders/" + shippedOrder + "/status").header("Authorization", admin)
+                .contentType("application/json").content("{\"status\":\"CANCELLED\",\"reason\":\"Too late\"}"))
+                .andExpect(status().isConflict());
+        mvc.perform(patch("/api/admin/orders/" + shippedOrder + "/status").header("Authorization", admin)
+                .contentType("application/json").content("{\"status\":\"COMPLETED\"}"))
+                .andExpect(status().isNoContent());
     }
 }

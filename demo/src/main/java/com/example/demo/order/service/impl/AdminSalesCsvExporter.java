@@ -10,6 +10,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class AdminSalesCsvExporter {
     private static final String UTF8_BOM = "\uFEFF";
+    private static final java.util.regex.Pattern SAFE_NUMERIC_LITERAL =
+            java.util.regex.Pattern.compile("^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$");
 
     public byte[] export(AdminSalesStatistics stats) {
         StringBuilder sb = new StringBuilder(4096);
@@ -112,7 +114,7 @@ public class AdminSalesCsvExporter {
     static String cell(String raw) {
         if (raw == null) return "";
         String safe = raw;
-        if (!safe.isEmpty()) {
+        if (!safe.isEmpty() && !SAFE_NUMERIC_LITERAL.matcher(safe).matches()) {
             char first = safe.charAt(0);
             if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
                 safe = "'" + safe;

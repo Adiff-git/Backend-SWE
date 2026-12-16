@@ -30,6 +30,75 @@ class AdminOrderProcessingIT extends CheckoutIntegrationSupport {
     @Autowired AdminOrderService admin;
     @Autowired OrderService customer;
     @Autowired AdminInventoryMutationService stock;
+    @Autowired com.example.demo.points.service.PointWalletService wallet;
+
+    @Test
+    void process_shouldAdvanceCodOrderThroughConfirmedShippingAndCompletedWithoutSkippingSteps() {
+        long id = checkoutOrder(false);
+        assertThatThrownBy(() -> admin.process(fixture.foreign(), id, command(OrderStatus.SHIPPING)))
+                .isInstanceOf(OrderConflictException.class);
+        assertThatThrownBy(() -> admin.process(fixture.foreign(), id, command(OrderStatus.COMPLETED)))
+                .isInstanceOf(OrderConflictException.class);
+
+        admin.process(fixture.foreign(), id, command(OrderStatus.CONFIRMED));
+        admin.process(fixture.foreign(), id, command(OrderStatus.CONFIRMED)); // idempotent
+        assertState(id, "CONFIRMED", "ACTIVE", 10, 2);
+        assertThat(auditCount(id)).isOne();
+
+        admin.process(fixture.foreign(), id, command(OrderStatus.SHIPPING));
+        admin.process(fixture.foreign(), id, command(OrderStatus.SHIPPING)); // idempotent
+        assertState(id, "SHIPPING", "ACTIVE", 10, 2);
+        assertThat(auditCount(id)).isEqualTo(2);
+        assertThatThrownBy(() -> admin.process(fixture.foreign(), id, command(OrderStatus.CONFIRMED)))
+                .isInstanceOf(OrderConflictException.class);
+        assertThatThrownBy(() -> admin.process(fixture.foreign(), id, command(OrderStatus.CANCELLED)))
+                .isInstanceOf(OrderConflictException.class);
+
+        admin.process(fixture.foreign(), id, command(OrderStatus.COMPLETED));
+        assertState(id, "COMPLETED", "CONSUMED", 8, 0);
+        assertThat(auditCount(id)).isEqualTo(3);
+        assertThat(admin.detail(id).transitions().stream().map(t -> t.newStatus()).toList())
+                .containsExactly(OrderStatus.CONFIRMED, OrderStatus.SHIPPING, OrderStatus.COMPLETED);
+    }
+
+    @Test
+    void process_shouldRecordAdminActorOnCodPointRefund() {
+        wallet.creditPayment(fixture.owner(), 20_000,
+                com.example.demo.fixture.checkout.VnpayPaymentFixtures.session(jdbc, fixture.owner()));
+        InventoryFixtures.supplyStock(jdbc, fixture.variant(), 10);
+        long adminCancelled = checkout.checkout(fixture.owner(), "Admin_cod_pts_key_01",
+                new CheckoutRequest(fixture.address(), 1L, null, java.math.BigDecimal.valueOf(5_000))).getOrder().getId();
+        admin.process(fixture.foreign(), adminCancelled,
+                new AdminOrderStatusRequest(OrderStatus.CANCELLED, new CancelOrderRequest("Out of stock")));
+        admin.process(fixture.foreign(), adminCancelled,
+                new AdminOrderStatusRequest(OrderStatus.CANCELLED, new CancelOrderRequest("Repeat"))); // idempotent
+        assertThat(jdbc.queryForObject(
+                "SELECT admin_id FROM point_ledger WHERE entry_type='ORDER_REFUND' AND order_id=?",
+                Long.class, adminCancelled)).isEqualTo(fixture.foreign());
+    }
+
+    @Test
+    void process_shouldKeepBuyerCodRefundAdminIdNullAndSkipZeroPointRefunds() {
+        wallet.creditPayment(fixture.owner(), 20_000,
+                com.example.demo.fixture.checkout.VnpayPaymentFixtures.session(jdbc, fixture.owner()));
+        InventoryFixtures.supplyStock(jdbc, fixture.variant(), 10);
+        long buyerCancelled = checkout.checkout(fixture.owner(), "Buyer_cod_pts_key_02",
+                new CheckoutRequest(fixture.address(), 1L, null, java.math.BigDecimal.valueOf(2_000))).getOrder().getId();
+        customer.cancelOrder(fixture.owner(), buyerCancelled, new CancelOrderRequest("Buyer cancelled"));
+        assertThat(jdbc.queryForObject(
+                "SELECT admin_id FROM point_ledger WHERE entry_type='ORDER_REFUND' AND order_id=?",
+                Long.class, buyerCancelled)).isNull();
+    }
+
+    @Test
+    void process_shouldNotCreatePointRefundEntryWhenCancelledCodOrderUsedZeroPoints() {
+        long noPointsOrder = checkoutOrder(false);
+        admin.process(fixture.foreign(), noPointsOrder,
+                new AdminOrderStatusRequest(OrderStatus.CANCELLED, new CancelOrderRequest("No points")));
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM point_ledger WHERE entry_type='ORDER_REFUND' AND order_id=?",
+                Long.class, noPointsOrder)).isZero();
+    }
 
     @Test
     void process_shouldConsumeStockAndAuditExactlyOnce_whenTwoAdminsComplete() throws Exception {
