@@ -44,7 +44,7 @@ public class UserServiceImpl implements UserService {
     }
     public PrivateUserResponse getCurrentUser(Long actorId) {
         User user=getUserEntity(actorId);
-        return converter.toPrivate(user,attachedImage(user));
+        return converter.toPrivate(user,attachedImage(user),rolesOf(actorId));
     }
     public PublicUserResponse getUser(Long id) {
         User user=getUserEntity(id);
@@ -67,7 +67,14 @@ public class UserServiceImpl implements UserService {
         if(request.getGender()!=null) user.setGender(request.getGender());
         if(request.getDateOfBirth()!=null) user.setDateOfBirth(request.getDateOfBirth());
         repository.flush();
-        return converter.toPrivate(user,image);
+        return converter.toPrivate(user,image,rolesOf(actorId));
+    }
+    private java.util.List<String> rolesOf(Long id) {
+        return repository.findAuthorities(id).stream()
+                .filter(authority -> authority != null && authority.startsWith("ROLE_"))
+                .distinct()
+                .sorted()
+                .toList();
     }
     private com.example.demo.media.dto.response.ImageAccessResponse attachedImage(User user) {
         return user.getProfileImageId()==null ? null : media.getAttachedImage(user.getProfileImageId());

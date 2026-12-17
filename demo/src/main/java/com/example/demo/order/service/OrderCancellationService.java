@@ -29,6 +29,12 @@ public interface OrderCancellationService {
 
     CancellationRequestResponse reject(long admin, long requestId, String reason);
 
+    /**
+     * Direct admin cancellation of a paid (VNPAY) order while holding the order lock: cancels the order, releases
+     * stock once, refunds total paid to the buyer's points wallet with the admin ID, and resolves any open request.
+     */
+    void cancelPaidOrderByAdmin(long admin, com.example.demo.order.entity.Order lockedOrder, String reason);
+
     /** True when an open request pauses fulfillment of the order. */
     boolean hasOpen(long orderId);
 }

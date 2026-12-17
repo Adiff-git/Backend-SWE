@@ -180,6 +180,41 @@ class Pa4MissingFunctionalitiesIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.code=='COD')]").isNotEmpty())
                 .andExpect(jsonPath("$[?(@.code=='VNPAY')]").isEmpty());
+
+        // BE-11: Disabling COD while VNPAY integrationAvailable=false leaves zero operational payment methods -> 400 & rollback
+        String invalidNoOperationalMethod = """
+                {"expectedVersion":%d,
+                 "store":{"name":"Chạm Tech","hotline":"1900 1234","email":"support@chamtech.vn"},
+                 "branches":[],"banners":[],"featuredProductIds":[],
+                 "shippingFee":50000,
+                 "paymentMethods":[{"code":"COD","enabled":false},{"code":"VNPAY","enabled":true}]}
+                """.formatted(version + 1);
+        mvc.perform(put("/api/admin/store-settings").header("Authorization", adminToken)
+                        .contentType("application/json").content(invalidNoOperationalMethod))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("STORE_SETTINGS_INVALID"))
+                .andExpect(jsonPath("$.fieldErrors.paymentMethods").isArray());
+
+        // Partial update test: if COD was inactive in DB and Admin only sends VNPAY=true (still unconfigured), also 400 & rollback
+        jdbc.update("UPDATE payment_methods SET active = FALSE WHERE code = 'COD'");
+        String invalidPartialMethod = """
+                {"expectedVersion":%d,
+                 "store":{"name":"Chạm Tech","hotline":"1900 1234","email":"support@chamtech.vn"},
+                 "branches":[],"banners":[],"featuredProductIds":[],
+                 "shippingFee":55000,
+                 "paymentMethods":[{"code":"VNPAY","enabled":true}]}
+                """.formatted(version + 1);
+        mvc.perform(put("/api/admin/store-settings").header("Authorization", adminToken)
+                        .contentType("application/json").content(invalidPartialMethod))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("STORE_SETTINGS_INVALID"));
+        jdbc.update("UPDATE payment_methods SET active = TRUE WHERE code = 'COD'");
+
+        // Verify shippingFee and version rolled back cleanly to 45000 / version + 1
+        mvc.perform(get("/api/admin/store-settings").header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(version + 1))
+                .andExpect(jsonPath("$.shippingFee").value(45000));
     }
 
     @Test
@@ -203,10 +238,12 @@ class Pa4MissingFunctionalitiesIT {
 
         byte[] csvBytes = mvc.perform(get("/api/admin/sales/statistics/export")
                         .header("Authorization", adminToken)
+                        .header("Origin", "http://localhost:5173")
                         .param("timezone", "UTC"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", org.hamcrest.Matchers.containsString("text/csv")))
-                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString(".csv")))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.matchesPattern("attachment; filename=\"sales-statistics-\\d{4}-\\d{2}-\\d{2}-to-\\d{4}-\\d{2}-\\d{2}\\.csv\"")))
+                .andExpect(header().string("Access-Control-Expose-Headers", org.hamcrest.Matchers.containsString("Content-Disposition")))
                 .andReturn().getResponse().getContentAsByteArray();
 
         String csv = new String(csvBytes, StandardCharsets.UTF_8);

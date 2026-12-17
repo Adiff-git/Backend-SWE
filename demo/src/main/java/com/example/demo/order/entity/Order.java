@@ -68,6 +68,16 @@ public class Order {
     private String cancellationReason;
 
     /** Called only after the owning service validates the locked persisted state. */
+    public void confirm() {
+        status = OrderStatus.CONFIRMED;
+    }
+
+    /** Called only after the owning service validates the locked persisted state. */
+    public void ship() {
+        status = OrderStatus.SHIPPING;
+    }
+
+    /** Called only after the owning service validates the locked persisted state. */
     public void cancel(Instant at, String reason) {
         status = OrderStatus.CANCELLED;
         cancelledAt = at;

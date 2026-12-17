@@ -59,16 +59,31 @@ public class OrderServiceImpl implements OrderService {
         if (cancellations.paymentCode(id).filter("VNPAY"::equals).isEmpty()) return detail;
         // A paid order shows its latest cancellation request and, once refunded, the credited amount.
         var request = cancellations.findLatest(id).map(com.example.demo.order.dto.response.CancellationRequestResponse::withoutAdmin).orElse(null);
-        return detail.withCancellation(request, request == null ? null : request.creditedVnd());
+        Long credited = request != null && request.creditedVnd() != null
+                ? request.creditedVnd()
+                : (detail.getStatus() == com.example.demo.order.entity.OrderStatus.CANCELLED
+                        ? cancellations.refundedAmount(id).orElse(null)
+                        : null);
+        return detail.withCancellation(request, credited);
     }
 
     @Override @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void cancelOrder(Long owner, Long id, CancelOrderRequest request) {
+        cancelCodOrder(owner, id, request, null);
+    }
+
+    @Override @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public void cancelOrderByAdmin(Long adminActorId, Long owner, Long id, CancelOrderRequest request) {
+        if (adminActorId == null || adminActorId <= 0) throw new com.example.demo.common.identity.IdentityUnavailableException();
+        cancelCodOrder(owner, id, request, adminActorId);
+    }
+
+    private void cancelCodOrder(Long owner, Long id, CancelOrderRequest request, Long adminActorId) {
         validator.validateRequest(owner,id,request);
         orders.setLockTimeout(lockTimeoutMs + "ms");
         Order order = orders.findOwnedForUpdate(owner,id).orElse(null);
         if (!validator.canCancel(order,owner)) return;
-        // A paid order is cancelled only through an admin-approved request, which refunds to points.
+        // A paid order is cancelled through the paid-order cancellation flow, which refunds cash + points.
         if ("VNPAY".equals(orders.paymentCode(id))) throw new com.example.demo.order.exception.OrderConflictException();
         Instant at = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         validator.validateTime(order,at);
@@ -80,7 +95,7 @@ public class OrderServiceImpl implements OrderService {
         order.cancel(at,request.getReason());
         // The order lock is held, so the user row (the last lock) is taken after it. Points used come straight back.
         long points = java.util.Objects.requireNonNullElse(orders.pointsUsed(order.getId()), 0L);
-        if (points > 0) wallet.refundOrder(order.getCustomerId(), points, order.getId(), null);
+        if (points > 0) wallet.refundOrder(order.getCustomerId(), points, order.getId(), adminActorId);
     }
 
     private Map<UUID,String> imageUrls(List<OrderReadSeed.Item> items) {

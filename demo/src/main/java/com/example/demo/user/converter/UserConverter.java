@@ -6,8 +6,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class UserConverter {
     public PrivateUserResponse toPrivate(User user,com.example.demo.media.dto.response.ImageAccessResponse image) {
+        return toPrivate(user,image,java.util.List.of());
+    }
+    public PrivateUserResponse toPrivate(User user,com.example.demo.media.dto.response.ImageAccessResponse image,java.util.List<String> roles) {
         PrivateUserResponse response=toPrivate(user);
         if(image!=null) { response.setProfileImageId(image.getId()); response.setProfileImageUrl(image.getFinalUrl()); }
+        response.setRoles(roles==null ? java.util.List.of() : java.util.List.copyOf(roles));
         return response;
     }
     public PublicUserResponse toPublic(User user,com.example.demo.media.dto.response.ImageAccessResponse image) {

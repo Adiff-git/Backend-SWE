@@ -33,6 +33,14 @@ class UserServiceImplTest {
         assertThat(u.getJoinedAt()).isEqualTo(java.time.Instant.parse("2026-10-26T00:00:00Z"));
         verify(repository).setLockTimeout("5000ms");
     }
+    @Test void getCurrentUser_shouldExposeSortedRoleAuthoritiesOnly() {
+        User u=UserTestData.user("Alice");
+        u.setId(8L);
+        when(repository.findById(8L)).thenReturn(Optional.of(u));
+        when(repository.findAuthorities(8L)).thenReturn(java.util.List.of("ROLE_USER","user:read","ROLE_ADMIN","ROLE_USER"));
+        var response=service.getCurrentUser(8L);
+        assertThat(response.getRoles()).containsExactly("ROLE_ADMIN","ROLE_USER");
+    }
     @Test void updateUser_shouldRejectConflictBeforeMutation() {
         User u=UserTestData.user("Alice");
         when(repository.findForUpdate(8L)).thenReturn(Optional.of(u));

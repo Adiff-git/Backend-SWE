@@ -29,9 +29,9 @@ public class AdminPointsController {
     public ResponseEntity<PointsResponse.AdminView> view(@PathVariable String userId, HttpServletRequest request) {
         long id = requests.id(userId);
         var paging = requests.page(request);
-        long balance = wallet.balance(id);
-        var page = wallet.ledger(id, paging.page(), paging.size());
-        return ResponseEntity.ok().header("Cache-Control", CACHE).body(new PointsResponse.AdminView(id, balance,
+        var snapshot = wallet.view(id, paging.page(), paging.size());
+        var page = snapshot.ledger();
+        return ResponseEntity.ok().header("Cache-Control", CACHE).body(new PointsResponse.AdminView(id, snapshot.balance(),
                 new PointsResponse.Page<>(page.items().stream().map(PointsResponse.AdminEntry::of).toList(),
                         page.page(), page.size(), page.totalElements(),
                         (page.totalElements() + page.size() - 1) / page.size())));

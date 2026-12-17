@@ -166,7 +166,7 @@ class CheckoutControllerIT extends CheckoutIntegrationSupport {
 
     @Test void checkout_shouldExposeLocationForBrowserAndRejectInactiveIdentity() throws Exception {
         mvc.perform(checkout("Api_browser_key_1",fixture.address()).header("Origin","http://localhost:3000"))
-                .andExpect(status().isCreated()).andExpect(header().string("Access-Control-Expose-Headers","Authorization, Location"));
+                .andExpect(status().isCreated()).andExpect(header().string("Access-Control-Expose-Headers","Authorization, Location, Content-Disposition"));
         jdbc.update("UPDATE users SET account_status='INACTIVE' WHERE id=?",fixture.owner());
         mvc.perform(checkout("Api_browser_key_1",fixture.address())).andExpect(status().isUnauthorized());
     }

@@ -9,4 +9,7 @@ public interface OrderService {
     OrderPage listOrders(Long owner, OrderListRequest request);
     OrderDetailResponse getOrder(Long owner, Long id);
     void cancelOrder(Long owner, Long id, CancelOrderRequest request);
+    default void cancelOrderByAdmin(Long adminActorId, Long owner, Long id, CancelOrderRequest request) {
+        cancelOrder(owner, id, request);
+    }
 }

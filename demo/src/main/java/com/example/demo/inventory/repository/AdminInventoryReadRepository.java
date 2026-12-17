@@ -22,7 +22,8 @@ public class AdminInventoryReadRepository {
     private static final String VARIANTS = """
             SELECT v.id AS variant_id, p.id AS product_id, p.name AS product_name, v.sku, p.status, v.enabled,
                    (p.status = 'PUBLISHED' AND v.enabled AND v.selling_price > 0) AS sale_eligible,
-                   b.stock, b.reserved
+                   b.stock, b.reserved,
+                   (SELECT COALESCE(SUM(h.quantity), 0) FROM checkout_holds h WHERE h.state = 'ACTIVE' AND h.product_variant_id = v.id) AS held
             FROM product_variants v JOIN products p ON p.id = v.product_id
             LEFT JOIN inventory_balances b ON b.product_variant_id = v.id
             """;
@@ -85,10 +86,12 @@ public class AdminInventoryReadRepository {
     private AdminInventoryVariant variant(ResultSet rs) throws SQLException {
         Long onHand = rs.getObject("stock", Long.class);
         Long reserved = rs.getObject("reserved", Long.class);
-        Long available = onHand == null ? null : onHand - reserved;
+        long held = rs.getLong("held");
+        Long committed = onHand == null ? null : Math.addExact(reserved, held);
+        Long available = onHand == null ? null : Math.max(0L, onHand - committed);
         return new AdminInventoryVariant(rs.getObject("variant_id", UUID.class), rs.getObject("product_id", UUID.class),
                 rs.getString("product_name"), rs.getString("sku"), rs.getString("status"), rs.getBoolean("enabled"),
-                rs.getBoolean("sale_eligible"), text(onHand), text(reserved), text(available), AdminInventoryStockStatusConverter.fromAvailable(available));
+                rs.getBoolean("sale_eligible"), text(onHand), text(committed), text(available), AdminInventoryStockStatusConverter.fromAvailable(available));
     }
 
     private String text(Long value) { return value == null ? null : value.toString(); }
