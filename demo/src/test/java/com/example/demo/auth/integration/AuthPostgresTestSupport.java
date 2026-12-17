@@ -16,7 +16,8 @@ import java.util.Map;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-@SpringBootTest(properties = "spring.datasource.url=jdbc:tc:postgresql:17-alpine:///auth_integration")
+// Cached Spring contexts can outlive their idle connections. Keep the migrated test database until JVM exit.
+@SpringBootTest(properties = "spring.datasource.url=jdbc:tc:postgresql:17-alpine:///auth_integration?TC_DAEMON=true")
 @AutoConfigureMockMvc
 @org.springframework.test.context.ActiveProfiles({"test","identity-test"})
 public abstract class AuthPostgresTestSupport extends PostgresTestSupport {
