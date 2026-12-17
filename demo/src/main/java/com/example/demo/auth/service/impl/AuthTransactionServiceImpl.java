@@ -36,6 +36,8 @@ public class AuthTransactionServiceImpl implements AuthTransactionService {
     private final AuthenticationManager authentication;
     private final Clock clock;
     private final com.example.demo.auth.repository.PasswordResetTokenRepository resetTokens;
+    private final AccountRetentionPolicy retention;
+
     public AuthOutcome login(String identifier,String password) {
         if(password==null || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>72)throw new AuthenticationFailedException();
         Optional<Long> candidate=users.resolveSecurityIdentifier(identifier);
@@ -49,11 +51,17 @@ public class AuthTransactionServiceImpl implements AuthTransactionService {
             throw new AuthenticationFailedException();
         }
         Long id=candidate.get();
-        users.getUserEntityForUpdate(id);
+        var user = users.getUserEntityForUpdate(id);
         if(!users.resolveSecurityIdentifier(identifier).filter(id::equals).isPresent())throw new AuthenticationFailedException();
         // Signing in with the right password brings a deactivated account back. Other statuses are left alone.
         UserSecuritySnapshot snapshot=users.getUserSecuritySnapshot(id);
-        if(snapshot!=null && snapshot.getAccountStatus()==AccountStatus.INACTIVE && snapshot.getEncodedPassword()!=null && encoder.matches(password,snapshot.getEncodedPassword()))users.reactivateAccount(id);
+        if (snapshot != null && snapshot.getAccountStatus() == AccountStatus.INACTIVE) {
+            if (!retention.canRecover(user.getDeactivatedAt(), clock.instant())
+                    || snapshot.getEncodedPassword() == null || !encoder.matches(password, snapshot.getEncodedPassword())) {
+                throw new AuthenticationFailedException();
+            }
+            users.reactivateAccount(id);
+        }
         try {
             Authentication result=authentication.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(identifier,password));
             if(!(result.getPrincipal() instanceof CustomUserDetails details) || !id.equals(details.getId()))throw new AuthenticationFailedException();
@@ -120,6 +128,7 @@ public class AuthTransactionServiceImpl implements AuthTransactionService {
         if(encoder.matches(replacement,user.getEncodedPassword()))throw new BusinessValidationException("New password must be different");
         users.replaceEncodedPassword(owner,encoder.encode(replacement));
         sessions.revokeAll(owner,now);
+        resetTokens.deleteForUser(owner);
         return AuthOutcome.success();
     }
     /** Soft delete: the account becomes INACTIVE, every session is signed out, and a pending Reset link is dropped. */
@@ -132,7 +141,7 @@ public class AuthTransactionServiceImpl implements AuthTransactionService {
         if(user.getAuthorities().contains("ROLE_ADMIN"))throw new IdentityException(403,"ADMIN_CANNOT_DEACTIVATE","Administrator accounts cannot be deactivated here");
         if(user.getEncodedPassword()==null)throw new IdentityException(409,"PASSWORD_REQUIRED","Set a password before deactivating the account");
         if(current==null || current.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>72 || !encoder.matches(current,user.getEncodedPassword()))throw new BusinessValidationException("Current password is incorrect");
-        users.deactivateAccount(owner);
+        users.deactivateAccount(owner, now);
         sessions.revokeForAccountDeactivation(owner,now);
         resetTokens.deleteForUser(owner);
         return AuthOutcome.success();

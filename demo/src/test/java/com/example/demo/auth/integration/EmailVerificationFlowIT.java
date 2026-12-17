@@ -10,8 +10,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 class EmailVerificationFlowIT extends AuthPostgresTestSupport {
+    @org.springframework.beans.factory.annotation.Autowired
+    com.example.demo.auth.service.impl.PasswordResetTokenService resetTokens;
     @Test void replacement_shouldRequireFreshOwnerProofAndPreserveOfficialEmailUntilConfirmation() throws Exception {
         Pair owner=register("Alice");
+        assertThat(resetTokens.issueFor("alice@example.com")).isPresent();
         String challenge=json.readTree(mvc.perform(post("/api/me/email-verification-challenges").header("Authorization",owner.access).contentType("application/json").content("{\"purpose\":\"EMAIL_CHANGE\",\"destination\":\"next@example.com\"}"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asString();
         assertThat(users.findAll().getFirst().getEmail()).isEqualTo("alice@example.com");
@@ -23,6 +26,7 @@ class EmailVerificationFlowIT extends AuthPostgresTestSupport {
             .andExpect(status().isOk()).andExpect(jsonPath("email").value("next@example.com")).andExpect(jsonPath("emailVerified").value(true));
         mvc.perform(get("/api/me").header("Authorization",owner.access)).andExpect(status().isOk()).andExpect(jsonPath("hasLocalPassword").value(true)).andExpect(jsonPath("emailVerified").value(true));
         assertThat(users.findAll().getFirst().getUsername()).isEqualTo("alice");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM password_reset_tokens", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT consumed_at IS NOT NULL FROM recent_auth_proofs",Boolean.class)).isTrue();
     }
     @Test void profile_shouldRejectEverySuppliedEmailWhileOmissionPreservesIt() throws Exception {

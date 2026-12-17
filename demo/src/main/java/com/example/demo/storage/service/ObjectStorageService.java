@@ -17,4 +17,5 @@ public interface ObjectStorageService {
     String prepareDownload(String key, Duration lifetime);
     PreparedDownloadSigner prepareDownloadSigner(Duration lifetime);
     void deleteStaging(String key);
+    void deleteUserImage(String key);
 }

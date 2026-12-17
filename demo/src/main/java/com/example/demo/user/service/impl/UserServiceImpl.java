@@ -106,10 +106,10 @@ public class UserServiceImpl implements UserService {
         if(!repository.findAuthorities(user.getId()).contains("ROLE_USER"))throw new IllegalStateException("Default role is unavailable");
         return user.getId();
     }
-    @Transactional public void deactivateAccount(Long id) {
+    @Transactional public void deactivateAccount(Long id, java.time.Instant at) {
         User user=getUserEntityForUpdate(id);
         user.setAccountStatus(com.example.demo.user.enums.AccountStatus.INACTIVE);
-        user.setDeactivatedAt(java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+        user.setDeactivatedAt(at.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         repository.flush();
     }
     @Transactional public void reactivateAccount(Long id) {

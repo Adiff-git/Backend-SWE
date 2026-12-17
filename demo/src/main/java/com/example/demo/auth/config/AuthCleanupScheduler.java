@@ -13,6 +13,15 @@ public class AuthCleanupScheduler {
     private final AuthSessionService sessions;
     private final AuthTransactionService commands;
     private final Clock clock;
+    private final com.example.demo.auth.service.impl.PasswordResetTokenService resetTokens;
+
+    @Scheduled(cron="0 15 2 * * *",zone="UTC")
+    public void cleanupPasswordResetTokens() {
+        while (resetTokens.deleteExpired() == com.example.demo.auth.service.impl.PasswordResetTokenService.CLEANUP_BATCH_SIZE) {
+            // The service commits each batch independently.
+        }
+    }
+
     @Scheduled(cron="0 0 2 * * *",zone="UTC") public void cleanup() {
         Instant deadline=clock.instant();
         List<Long> owners;
