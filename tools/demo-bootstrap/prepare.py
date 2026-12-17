@@ -348,8 +348,8 @@ def review_package(root: Path) -> dict:
 def migration_contract(directory: Path) -> dict:
     files=sorted(directory.glob('V*__*.sql'),key=lambda p:int(p.name.split('__')[0][1:]))
     # V43 is intentionally unused; V42 (store settings) and V44+ (checkout, points) landed from separate branches.
-    require([int(p.name.split('__')[0][1:]) for p in files] == [*range(1, 43), *range(44, 56)],
-            'MIGRATION_INCOMPATIBLE', 'Expected exactly the V1–V42 and V44–V55 migration set')
+    require([int(p.name.split('__')[0][1:]) for p in files] == [*range(1, 43), *range(44, 58)],
+            'MIGRATION_INCOMPATIBLE', 'Expected exactly the V1–V42 and V44–V57 migration set')
     history=[]
     for path in files:
         checksum=0
