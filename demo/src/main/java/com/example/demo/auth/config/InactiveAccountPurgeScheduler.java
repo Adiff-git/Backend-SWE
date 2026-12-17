@@ -12,6 +12,11 @@ import org.springframework.stereotype.Component;
 public class InactiveAccountPurgeScheduler {
     private final InactiveAccountPurgeService purge;
 
+    @Scheduled(fixedDelayString = "${security.account.media-cleanup-delay-ms:60000}")
+    public void deleteMedia() {
+        purge.deleteQueuedMedia();
+    }
+
     @Scheduled(cron = "0 30 2 * * *", zone = "UTC")
     public void run() {
         purge.purgeDue();

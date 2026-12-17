@@ -119,8 +119,7 @@ token-checked removal. Post-commit readiness/report failures do not authorize re
 ## Current evidence
 
 The published release evidence below covers `draft/version-1` with V1–V30.
-This branch requires a new artifact validated against V1–V42 and V44–V55 and approved for
-the current helper. V39 seeds COD as baseline data. Seeded historical orders keep
+Select the approved `demo-v11` release for V1–V42 and V44–V57. V39 seeds COD as baseline data. Seeded historical orders keep
 their original totals and default checkout fields. Orders placed through the
 checkout API use a payment method and include the shipping fee. V40 imports direct
 discounts as separate records before linking products, preserving the reviewed

@@ -36,4 +36,21 @@ class AdminCatalogErrorSupportTest {
         assertThat(error.getStatus()).isEqualTo(409);
         assertThat(error.getProperties()).containsEntry("code", "CATALOG_CONCURRENT_CONFLICT");
     }
+
+    @Test
+    void uploadStateConflict_shouldMapToGalleryConflictInsteadOfDependencyConflict() {
+        ApiError error = support.from(new com.example.demo.media.exception.UploadStateConflictException(),
+                "/api/admin/catalog/products/1/images");
+        assertThat(error.getStatus()).isEqualTo(409);
+        assertThat(error.getProperties()).containsEntry("code", "CATALOG_GALLERY_CONFLICT");
+    }
+
+    @Test
+    void voucherCategoryForeignKey_shouldMapToDependencyConflict() {
+        Exception fk = new org.hibernate.exception.ConstraintViolationException(
+                "private SQL", new SQLException("fk", "23503"), "vouchers_category_id_fkey");
+        ApiError error = support.from(fk, "/api/admin/catalog/categories/1");
+        assertThat(error.getStatus()).isEqualTo(409);
+        assertThat(error.getProperties()).containsEntry("code", "CATALOG_DEPENDENCY_CONFLICT");
+    }
 }

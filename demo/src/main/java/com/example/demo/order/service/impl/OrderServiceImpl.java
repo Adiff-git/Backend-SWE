@@ -23,6 +23,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.example.demo.order.dto.response.CancellationRequestResponse;
+import com.example.demo.order.dto.response.OrderPaymentResponse;
+import com.example.demo.order.dto.response.AdminOrderResponse.Transition;
 
 @Service @RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
@@ -45,30 +51,66 @@ public class OrderServiceImpl implements OrderService {
         if (lockTimeoutMs <= 0) throw new IllegalArgumentException("Order lock timeout must be positive");
     }
 
+    private final PlatformTransactionManager transactions;
+
     @Override public OrderPage listOrders(Long owner, OrderListRequest request) {
-        OrderReadSeed.Page seed = reads.getOrderPageSeed(owner,request);
-        var statuses = payments.statuses(seed.getHeaders().stream().map(OrderReadSeed.Header::getId).toList());
-        return converter.toPage(seed,imageUrls(seed.getPreviews()),statuses);
+        OrderPageSnapshot snapshot = readSnapshot().execute(status -> {
+            var seed = reads.getOrderPageSeed(owner, request);
+            var paymentsByOrder = payments.statuses(seed.getHeaders().stream().map(OrderReadSeed.Header::getId).toList());
+            return new OrderPageSnapshot(seed, paymentsByOrder);
+        });
+        var seed = snapshot.seed();
+        return converter.toPage(seed, imageUrls(seed.getPreviews()), snapshot.paymentStatuses());
     }
 
     @Override public OrderDetailResponse getOrder(Long owner, Long id) {
-        OrderReadSeed.Detail seed = reads.getOrderSeed(owner,id);
-        OrderDetailResponse detail = converter.toDetail(seed,imageUrls(seed.getItems()))
-                .withPayment(payments.find(id).map(com.example.demo.order.dto.response.OrderPaymentResponse::withoutAdmin).orElse(null));
-        detail = detail.withTimeline(OrderTimelineAssembler.assemble(detail, adminOrderQueries.findTransitions(id)));
-        if (cancellations.paymentCode(id).filter("VNPAY"::equals).isEmpty()) return detail;
-        // A paid order shows its latest cancellation request and, once refunded, the credited amount.
-        var request = cancellations.findLatest(id).map(com.example.demo.order.dto.response.CancellationRequestResponse::withoutAdmin).orElse(null);
-        return detail.withCancellation(request, request == null ? null : request.creditedVnd());
+        OrderDetailSnapshot snapshot = readSnapshot().execute(status -> {
+            var seed = reads.getOrderSeed(owner, id);
+            var payment = payments.find(id).map(OrderPaymentResponse::withoutAdmin).orElse(null);
+            var transitions = adminOrderQueries.findTransitions(id);
+            if (cancellations.paymentCode(id).filter("VNPAY"::equals).isEmpty()) {
+                return new OrderDetailSnapshot(seed, payment, transitions, null, null);
+            }
+            var request = cancellations.findLatest(id).map(CancellationRequestResponse::withoutAdmin).orElse(null);
+            Long credited = request != null && request.creditedVnd() != null ? request.creditedVnd()
+                    : seed.getHeader().getStatus() == com.example.demo.order.entity.OrderStatus.CANCELLED
+                        ? cancellations.refundedAmount(id).orElse(null) : null;
+            return new OrderDetailSnapshot(seed, payment, transitions, request, credited);
+        });
+        var seed = snapshot.seed();
+        var detail = converter.toDetail(seed, imageUrls(seed.getItems())).withPayment(snapshot.payment())
+                .withCancellation(snapshot.cancellation(), snapshot.credited());
+        return detail.withTimeline(OrderTimelineAssembler.assemble(detail, snapshot.transitions()));
     }
+
+    private TransactionTemplate readSnapshot() {
+        var tx = new TransactionTemplate(transactions);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        tx.setReadOnly(true);
+        return tx;
+    }
+
+    private record OrderPageSnapshot(OrderReadSeed.Page seed, Map<Long, String> paymentStatuses) {}
+    private record OrderDetailSnapshot(OrderReadSeed.Detail seed, OrderPaymentResponse payment,
+            List<Transition> transitions, CancellationRequestResponse cancellation, Long credited) {}
 
     @Override @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void cancelOrder(Long owner, Long id, CancelOrderRequest request) {
+        cancelCodOrder(owner, id, request, null);
+    }
+
+    @Override @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public void cancelOrderByAdmin(Long adminActorId, Long owner, Long id, CancelOrderRequest request) {
+        if (adminActorId == null || adminActorId <= 0) throw new com.example.demo.common.identity.IdentityUnavailableException();
+        cancelCodOrder(owner, id, request, adminActorId);
+    }
+
+    private void cancelCodOrder(Long owner, Long id, CancelOrderRequest request, Long adminActorId) {
         validator.validateRequest(owner,id,request);
         orders.setLockTimeout(lockTimeoutMs + "ms");
         Order order = orders.findOwnedForUpdate(owner,id).orElse(null);
         if (!validator.canCancel(order,owner)) return;
-        // A paid order is cancelled only through an admin-approved request, which refunds to points.
+        // A paid order is cancelled through the paid-order cancellation flow, which refunds cash + points.
         if ("VNPAY".equals(orders.paymentCode(id))) throw new com.example.demo.order.exception.OrderConflictException();
         Instant at = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         validator.validateTime(order,at);
@@ -80,7 +122,7 @@ public class OrderServiceImpl implements OrderService {
         order.cancel(at,request.getReason());
         // The order lock is held, so the user row (the last lock) is taken after it. Points used come straight back.
         long points = java.util.Objects.requireNonNullElse(orders.pointsUsed(order.getId()), 0L);
-        if (points > 0) wallet.refundOrder(order.getCustomerId(), points, order.getId(), null);
+        if (points > 0) wallet.refundOrder(order.getCustomerId(), points, order.getId(), adminActorId);
     }
 
     private Map<UUID,String> imageUrls(List<OrderReadSeed.Item> items) {

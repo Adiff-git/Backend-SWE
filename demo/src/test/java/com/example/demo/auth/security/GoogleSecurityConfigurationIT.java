@@ -2,9 +2,11 @@ package com.example.demo.auth.security;
 
 import com.example.demo.auth.exception.IdentityException;
 import com.example.demo.auth.integration.AuthPostgresTestSupport;
+import com.zaxxer.hikari.HikariDataSource;
 import java.util.Base64;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -18,7 +20,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 class GoogleSecurityConfigurationIT extends AuthPostgresTestSupport {
+    @Autowired HikariDataSource dataSource;
+
     @Test void publicGoogleStarts_shouldAcceptRepeatedStartsWithoutThrottling() throws Exception {
+        dataSource.getHikariPoolMXBean().softEvictConnections();
+
         for(int index=0;index<25;index++)mvc.perform(post("/api/auth/google-login-attempts").header("Authorization","Bearer unrelated-invalid").contentType("application/json").content(startBody())).andExpect(status().isCreated());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM oauth_login_attempts",Integer.class)).isEqualTo(25);
     }

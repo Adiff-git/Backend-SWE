@@ -153,6 +153,12 @@ public class ObjectStorageServiceImpl implements ObjectStorageService {
         available(() -> { client.deleteObject(request -> request.bucket(properties.getBucket()).key(key)); return null; });
     }
 
+    @Override public void deleteUserImage(String key) {
+        if (!key.startsWith("images/users/")) throw new IllegalArgumentException("Only user images can be cleaned");
+        checkpoints.delete(key);
+        available(() -> { client.deleteObject(request -> request.bucket(properties.getBucket()).key(key)); return null; });
+    }
+
     private <T> T available(Supplier<T> operation) {
         try { return operation.get(); }
         catch (SdkException failure) { throw new StorageUnavailableException(); }

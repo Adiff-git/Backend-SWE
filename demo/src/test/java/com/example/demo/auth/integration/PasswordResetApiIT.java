@@ -12,6 +12,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+@org.springframework.test.context.TestPropertySource(properties = "security.password-reset.email-limit-per-hour=50")
 class PasswordResetApiIT extends AuthPostgresTestSupport {
     @MockitoBean JavaMailSender sender;
     private void ask(String email) throws Exception {
@@ -48,6 +49,28 @@ class PasswordResetApiIT extends AuthPostgresTestSupport {
         ask("alice@example.com");
         verify(sender,after(500).never()).send(org.mockito.ArgumentMatchers.any(SimpleMailMessage.class));
     }
+    @Test void request_shouldIgnoreUnverifiedAndPasswordlessAccounts() throws Exception {
+        register("Alice");
+        register("Bob");
+        jdbc.update("UPDATE users SET email_verified_at=NULL WHERE email='alice@example.com'");
+        jdbc.update("UPDATE users SET password=NULL WHERE email='bob@example.com'");
+        ask("alice@example.com");
+        ask("bob@example.com");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM password_reset_tokens", Integer.class)).isZero();
+        verify(sender, after(500).never()).send(org.mockito.ArgumentMatchers.any(SimpleMailMessage.class));
+    }
+
+    @Test void passwordChange_shouldInvalidateOutstandingReset() throws Exception {
+        Pair who = register("Alice");
+        ask("alice@example.com");
+        String token = emailedToken();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/auth/password")
+                .header("Authorization", who.access).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("currentPassword", "Password 123", "newPassword", "Changed 12345"))))
+                .andExpect(status().isNoContent());
+        reset(token, "Replacement 123").andExpect(status().isUnprocessableEntity());
+    }
+
     @Test void reset_shouldRejectUnknownTokenAndKeepTheLinkAfterAWeakPassword() throws Exception {
         register("Alice");
         reset("not-a-real-token","Replacement 123").andExpect(status().isUnprocessableEntity());

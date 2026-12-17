@@ -21,7 +21,7 @@ import lombok.NoArgsConstructor;
 public class User {
     @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;
     @Column(length=100) private String displayName;
-    @Column(nullable=false,length=50) private String username;
+    @Column(length=50) private String username;
     @Column(columnDefinition="TEXT") private String password;
     @Column(length=254) private String email;
     private Instant emailVerifiedAt;
@@ -33,6 +33,7 @@ public class User {
     private UUID profileImageId;
     /** Set while the account is INACTIVE; a scheduled job purges the account after the retention period. */
     private Instant deactivatedAt;
+    private Instant purgedAt;
     @jakarta.persistence.ManyToMany(fetch=jakarta.persistence.FetchType.LAZY)
     @jakarta.persistence.JoinTable(name="user_roles",joinColumns=@jakarta.persistence.JoinColumn(name="user_id"),inverseJoinColumns=@jakarta.persistence.JoinColumn(name="role_id"))
     private java.util.Set<Role> roles=new java.util.LinkedHashSet<>();

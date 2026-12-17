@@ -2383,7 +2383,7 @@
         "tags": [
           "Admin Orders"
         ],
-        "summary": "Cancel or complete an order",
+        "summary": "Advance, cancel or complete an order",
         "operationId": "processAdminOrder",
         "security": [
           {
@@ -2495,7 +2495,7 @@
             }
           }
         },
-        "description": "PENDING or CONFIRMED can be cancelled. SHIPPING can be completed. A valid repeat of the terminal target preserves stock and the first audit. The JSON body limit is 16 KiB. Completing a COD order collects any remaining cash and records the acting administrator. VNPAY cancellation uses the paid-order cancellation request flow. An open request blocks status advancement."
+        "description": "PENDING advances to CONFIRMED, CONFIRMED advances to SHIPPING, and SHIPPING completes to COMPLETED. PENDING or CONFIRMED can be cancelled before handoff. Direct VNPAY cancellation requires a non-blank reason, credits cashPayable + pointsUsed back to the buyer's points wallet with the acting administrator recorded, and marks any open REQUESTED cancellation request REFUNDED. An open buyer cancellation request blocks advancing to SHIPPING or COMPLETED. Completing a COD order collects any remaining cash and records the acting administrator. Valid target repeats are idempotent. The JSON body limit is 16 KiB."
       }
     },
     "/api/admin/order-cancellation-requests": {
@@ -4089,7 +4089,10 @@
                   "dateOfBirth": null,
                   "profileImageUrl": null,
                   "emailVerified": false,
-                  "hasLocalPassword": true
+                  "hasLocalPassword": true,
+                  "roles": [
+                    "ROLE_USER"
+                  ]
                 }
               }
             },
@@ -4151,7 +4154,10 @@
                   "dateOfBirth": null,
                   "profileImageUrl": null,
                   "emailVerified": false,
-                  "hasLocalPassword": true
+                  "hasLocalPassword": true,
+                  "roles": [
+                    "ROLE_USER"
+                  ]
                 }
               }
             },
@@ -15998,7 +16004,7 @@
         "x-required-authorities": [
           "ROLE_ADMIN"
         ],
-        "description": "imageId is the completed upload owned by the current administrator.",
+        "description": "imageId is the completed upload owned by the current administrator. An uncompleted upload fails with 409 CATALOG_GALLERY_CONFLICT.",
         "parameters": [
           {
             "name": "product",
@@ -17045,7 +17051,7 @@
         ],
         "operationId": "replaceStoreSettings",
         "summary": "Replace store settings and homepage content",
-        "description": "UC-047. Replaces the profile, branches, banners and featured products. expectedVersion must equal the current version. Each save increments the version and records a revision. Omit shippingFee to retain the current fee. Omit paymentMethods to retain all flags, or send one or more configured codes to update those flags. The submitted list must include at least one enabled method. Codes are trimmed and matched in uppercase.",
+        "description": "UC-047. Replaces the profile, branches, banners and featured products. expectedVersion must equal the current version. Each save increments the version and records a revision. Omit shippingFee to retain the current fee. Omit paymentMethods to retain all flags, or send one or more configured codes to update those flags. At least one payment method that is both enabled and backed by an available runtime integration (integrationAvailable) must remain active after the update. Codes are trimmed and matched in uppercase.",
         "security": [
           {
             "bearerAuth": []
@@ -18581,8 +18587,10 @@
           "newStatus": {
             "type": "string",
             "enum": [
-              "CANCELLED",
-              "COMPLETED"
+              "CONFIRMED",
+              "SHIPPING",
+              "COMPLETED",
+              "CANCELLED"
             ]
           },
           "transitionedAt": {
@@ -18834,7 +18842,7 @@
                   "null"
                 ],
                 "maxLength": 500,
-                "description": "Optional reason after trimming."
+                "description": "Optional reason for COD after trimming; required non-blank reason for direct VNPAY cancellation."
               }
             },
             "additionalProperties": false
@@ -18846,7 +18854,12 @@
             ],
             "properties": {
               "status": {
-                "const": "COMPLETED"
+                "type": "string",
+                "enum": [
+                  "CONFIRMED",
+                  "SHIPPING",
+                  "COMPLETED"
+                ]
               }
             },
             "additionalProperties": false
@@ -19217,6 +19230,13 @@
           },
           "hasLocalPassword": {
             "type": "boolean"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted role authorities resolved from current database grants (for example ROLE_ADMIN, ROLE_USER)."
           }
         },
         "required": [
@@ -19232,7 +19252,8 @@
           "dateOfBirth",
           "profileImageUrl",
           "emailVerified",
-          "hasLocalPassword"
+          "hasLocalPassword",
+          "roles"
         ],
         "additionalProperties": false
       },

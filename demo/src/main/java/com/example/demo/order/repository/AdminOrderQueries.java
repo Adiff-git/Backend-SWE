@@ -72,6 +72,14 @@ public class AdminOrderQueries {
         return jdbc.sql("""
                 SELECT actor_user_id, previous_status, new_status, transitioned_at
                 FROM order_admin_transitions WHERE order_id = :id
+                ORDER BY transitioned_at ASC,
+                         CASE new_status
+                             WHEN 'CONFIRMED' THEN 1
+                             WHEN 'SHIPPING' THEN 2
+                             WHEN 'COMPLETED' THEN 3
+                             WHEN 'CANCELLED' THEN 4
+                             ELSE 5
+                         END ASC
                 """).param("id", id)
                 .query((row, index) -> new Transition(row.getLong("actor_user_id"),
                         OrderStatus.valueOf(row.getString("previous_status")),

@@ -32,8 +32,11 @@ class OrderMigrationIT {
             migration.validate();
             Map<String, Object> migrated = new java.util.HashMap<>(jdbc.queryForMap("SELECT * FROM users WHERE id=?", owner));
             assertThat(migrated.remove("points")).isEqualTo(0L);
-            assertThat(migrated).containsEntry("deactivated_at", null);
+            assertThat(migrated)
+                    .containsEntry("deactivated_at", null)
+                    .containsEntry("purged_at", null);
             migrated.remove("deactivated_at");
+            migrated.remove("purged_at");
             assertThat(migrated).isEqualTo(original);
             assertThat(jdbc.queryForList("SELECT * FROM user_roles ORDER BY user_id,role_id")).isEqualTo(rolesBefore);
             assertThat(jdbc.queryForList("SELECT id,user_id FROM carts ORDER BY id")).isEqualTo(cartsBefore);

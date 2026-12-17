@@ -114,7 +114,13 @@ class AdminCatalogApiIT extends SeededMediaTestSupport {
         String foreign=product(create());call(HttpMethod.PUT,foreign+"/variants/"+first.path("id").asText()+"/specifications",Map.of("expectedVersion","0","expectedTaxonomyVersion",revisions(foreign).get("expectedTaxonomyVersion"),"technicalSpecifications",facts),404);
     }
     @Test void galleryAndLegacyAliasShouldShareReplayRevisionAndRetainObjectsOnDetach() throws Exception {
-        String path=product(create());UUID source=completed();var attached=attach(path,source);String id=attached.path("image").path("id").asText();
+        String path=product(create());
+        var pendingUpload=prepare(admin.id());
+        var unreadyBody=revisions(path);unreadyBody.put("imageId",pendingUpload.getId());unreadyBody.put("altText","Unfinished upload");
+        var unreadyErr=call(HttpMethod.POST,path+"/images",unreadyBody,409);
+        assertThat(unreadyErr.path("code").asText()).isEqualTo("CATALOG_GALLERY_CONFLICT");
+        assertThat(call(HttpMethod.GET,path,null,200).path("version").asText()).isEqualTo("0");
+        UUID source=completed();var attached=attach(path,source);String id=attached.path("image").path("id").asText();
         var body=revisions(path);body.put("imageId",source);body.put("altText","HTTP image");
         var replay=call(HttpMethod.POST,"/api/products/"+path.substring(path.lastIndexOf('/')+1)+"/images",body,200);assertThat(replay.path("replay").asBoolean()).isTrue();
         var primary=revisions(path);primary.put("imageId",id);call(HttpMethod.PUT,path+"/images/primary",primary,200);

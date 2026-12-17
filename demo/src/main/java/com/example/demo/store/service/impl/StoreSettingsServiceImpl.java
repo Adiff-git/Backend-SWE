@@ -124,10 +124,16 @@ public class StoreSettingsServiceImpl implements StoreSettingsService {
                     throw new StoreSettingsReferenceException(errs);
                 }
             }
+            List<StorePaymentMethodPort.ConfiguredPaymentMethod> configuredMethods = paymentMethods.listAll();
+            if (request.paymentMethods() != null
+                    && configuredMethods.stream().noneMatch(pm -> pm.enabled() && pm.integrationAvailable())) {
+                throw new InvalidStoreSettingsException(Map.of(
+                        "paymentMethods", List.of("at least one operational payment method must remain enabled")));
+            }
             locked.apply(request.store().name(), request.store().hotline(), request.store().email(),
                     request.shippingFee(), actorUserId, now);
             revisions.save(new StoreSettingsRevision(locked.getVersion(), actorUserId, now,
-                    converter.toSnapshot(locked, request, paymentMethods.listAll())));
+                    converter.toSnapshot(locked, request, configuredMethods)));
         });
         log.info("store settings saved actor={} version={}", actorUserId, request.expectedVersion() + 1);
         return getAdminSettings();
