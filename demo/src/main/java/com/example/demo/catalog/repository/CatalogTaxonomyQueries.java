@@ -43,7 +43,7 @@ public class CatalogTaxonomyQueries {
     }
     public Map<String,BindingScope> bindings(){
         String sql="WITH RECURSIVE "+CatalogApplicabilitySql.registryCtes()+"""
-            SELECT f.family,(SELECT COUNT(*) FROM categories c WHERE catalog_search_safe_normalize_v2(c.name)=f.family),r.id,rc.id
+            SELECT f.family,(SELECT COUNT(*) FROM registry_named_categories c WHERE c.family=f.family),r.id,rc.id
             FROM (VALUES ('laptop'),('tablet')) f(family) LEFT JOIN registry_roots r ON r.family=f.family
             LEFT JOIN registry_categories rc ON rc.family=f.family ORDER BY f.family,rc.id
             """;
