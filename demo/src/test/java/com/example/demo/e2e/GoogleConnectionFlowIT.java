@@ -26,6 +26,7 @@ class GoogleConnectionFlowIT extends AuthPostgresTestSupport {
     private static final ControlledOidcProvider PROVIDER=provider();
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean com.example.demo.auth.service.AuthSessionService sessionService;
     @org.springframework.beans.factory.annotation.Autowired com.example.demo.auth.service.InitialPasswordService initialPasswords;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean org.springframework.mail.javamail.JavaMailSender mailSender;
     @DynamicPropertySource static void configuration(DynamicPropertyRegistry registry){registry.add("security.identity.test-issuer",PROVIDER::issuer);}
     @AfterAll static void close(){PROVIDER.close();}
     @org.junit.jupiter.api.AfterEach void resetProvider(){PROVIDER.fault(ControlledOidcProvider.TokenFault.NONE);}
@@ -49,18 +50,20 @@ class GoogleConnectionFlowIT extends AuthPostgresTestSupport {
         PROVIDER.identity(Map.of("sub","social-subject","email","social@example.com","email_verified",true));
         Pair first=pair(exchange(handoff("/api/auth/google-login-attempts",Map.of(),null),null,200));
         Pair second=pair(exchange(handoff("/api/auth/google-login-attempts",Map.of(),null),null,200));
-        String stepup=handoff("/api/me/google-reauthentication-attempts",Map.of("operation","INITIAL_PASSWORD"),first);
-        MvcResult result=exchange(stepup,first,200);assertThat(result.getResponse().getHeader("Authorization")).isNull();
-        String proof=json.readTree(result.getResponse().getContentAsString()).get("recentAuthProof").asString();
-        mvc.perform(post("/api/me/password").header("Authorization",first.access).contentType("application/json").content(json.writeValueAsString(Map.of("newPassword","Chosen 1234","recentAuthProof","z".repeat(43))))).andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/me/password").header("Authorization",first.access).contentType("application/json").content(json.writeValueAsString(Map.of("newPassword","short","recentAuthProof",proof)))).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/me/password/setup-link")).andExpect(status().isUnauthorized());
+        String proof=initialPasswordToken(first,"social@example.com");
+        assertThat(setPassword("z".repeat(43),"Chosen 1234").getResponse().getStatus()).isEqualTo(422);
+        mvc.perform(post("/api/auth/initial-password").contentType("application/json")
+                .content(json.writeValueAsString(Map.of("newPassword","Chosen 1234","recentAuthProof","z".repeat(43)))))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/auth/initial-password").contentType("application/json").content(json.writeValueAsString(Map.of("newPassword","short","token",proof)))).andExpect(status().isBadRequest());
         assertThat(access(first)).isEqualTo(200);assertThat(access(second)).isEqualTo(200);
-        mvc.perform(post("/api/me/password").header("Authorization",first.access).contentType("application/json").content(json.writeValueAsString(Map.of("newPassword","Chosen 1234","recentAuthProof",proof))))
+        mvc.perform(post("/api/auth/initial-password").contentType("application/json").content(json.writeValueAsString(Map.of("newPassword","Chosen 1234","token",proof))))
             .andExpect(status().isNoContent()).andExpect(header().doesNotExist("Authorization"));
         assertThat(access(first)).isEqualTo(401);assertThat(access(second)).isEqualTo(401);
         refresh(first.refresh).andExpect(status().isUnauthorized());refresh(second.refresh).andExpect(status().isUnauthorized());
         Pair local=pair(mvc.perform(post("/api/auth/login").contentType("application/json").content("{\"identifier\":\"social@example.com\",\"password\":\"Chosen 1234\"}")).andExpect(status().isOk()).andReturn());
-        mvc.perform(post("/api/me/password").header("Authorization",local.access).contentType("application/json").content(json.writeValueAsString(Map.of("newPassword","Other choice 456","recentAuthProof",proof)))).andExpect(status().isConflict());
+        mvc.perform(post("/api/auth/initial-password").contentType("application/json").content(json.writeValueAsString(Map.of("newPassword","Other choice 456","token",proof)))).andExpect(status().isUnprocessableEntity());
         assertThat(access(local)).isEqualTo(200);assertThat(access(pair(exchange(handoff("/api/auth/google-login-attempts",Map.of(),null),null,200)))).isEqualTo(200);
     }
     @Test void failedDifferentIdentityLink_shouldNotConsumeProofOrCreatePartialAssociation() throws Exception {
@@ -118,15 +121,15 @@ class GoogleConnectionFlowIT extends AuthPostgresTestSupport {
     @Test void firstPasswordRaceWithRefresh_shouldSetOnceAndRevokeAnyRefreshedCredentials() throws Exception {
         PROVIDER.identity(Map.of("sub","password-race-subject","email","passwordrace@example.com","email_verified",true));
         Pair owner=pair(exchange(handoff("/api/auth/google-login-attempts",Map.of(),null),null,200));
-        String proof=json.readTree(exchange(handoff("/api/me/google-reauthentication-attempts",Map.of("operation","INITIAL_PASSWORD"),owner),owner,200).getResponse().getContentAsString()).get("recentAuthProof").asString();
+        String proof=initialPasswordToken(owner,"passwordrace@example.com");
         java.util.concurrent.CountDownLatch start=new java.util.concurrent.CountDownLatch(1);
         try(java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newFixedThreadPool(3)){
-            java.util.concurrent.Future<MvcResult> first=pool.submit(()->{start.await();return setPassword(owner,proof,"First choice 123");});
-            java.util.concurrent.Future<MvcResult> second=pool.submit(()->{start.await();return setPassword(owner,proof,"Second choice 456");});
+            java.util.concurrent.Future<MvcResult> first=pool.submit(()->{start.await();return setPassword(proof,"First choice 123");});
+            java.util.concurrent.Future<MvcResult> second=pool.submit(()->{start.await();return setPassword(proof,"Second choice 456");});
             java.util.concurrent.Future<MvcResult> refresh=pool.submit(()->{start.await();return refresh(owner.refresh).andReturn();});start.countDown();
             MvcResult a=first.get(20,java.util.concurrent.TimeUnit.SECONDS),b=second.get(20,java.util.concurrent.TimeUnit.SECONDS),rotated=refresh.get(20,java.util.concurrent.TimeUnit.SECONDS);
             java.util.List<Integer> statuses=java.util.List.of(a.getResponse().getStatus(),b.getResponse().getStatus());assertThat(statuses).contains(204);
-            assertThat(statuses.stream().filter(value->value==204).count()).isOne();assertThat(statuses).allMatch(value->value==204 || value==401 || value==409);
+            assertThat(statuses.stream().filter(value->value==204).count()).isOne();assertThat(statuses).allMatch(value->value==204 || value==422);
             if(rotated.getResponse().getStatus()==200)assertThat(access(pair(rotated))).isEqualTo(401);else assertThat(rotated.getResponse().getStatus()).isEqualTo(401);
             String winner=a.getResponse().getStatus()==204?"First choice 123":"Second choice 456";
             mvc.perform(post("/api/auth/login").contentType("application/json").content(json.writeValueAsString(Map.of("identifier","passwordrace@example.com","password",winner)))).andExpect(status().isOk());
@@ -147,11 +150,53 @@ class GoogleConnectionFlowIT extends AuthPostgresTestSupport {
     @Test void reauthentication_shouldRejectAnIdentityThatIsNotAlreadyLinkedToTheOwner() throws Exception {
         PROVIDER.identity(Map.of("sub","linked-social-subject","email","social@example.com","email_verified",true));Pair owner=pair(exchange(handoff("/api/auth/google-login-attempts",Map.of(),null),null,200));
         PROVIDER.identity(Map.of("sub","different-social-subject","email","social@example.com","email_verified",true));
-        exchange(handoff("/api/me/google-reauthentication-attempts",Map.of("operation","INITIAL_PASSWORD"),owner),owner,401);
+        exchange(handoff("/api/me/google-reauthentication-attempts",Map.of("operation","EMAIL_CHANGE"),owner),owner,401);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM recent_auth_proofs",Integer.class)).isZero();assertThat(access(owner)).isEqualTo(200);assertThat(users.findAll().getFirst().getPassword()).isNull();
     }
-    private MvcResult setPassword(Pair owner,String proof,String password) throws Exception {
-        return mvc.perform(post("/api/me/password").header("Authorization",owner.access).contentType("application/json").content(json.writeValueAsString(Map.of("newPassword",password,"recentAuthProof",proof)))).andReturn();
+    private String initialPasswordToken(Pair owner, String email) throws Exception {
+        mvc.perform(post("/api/me/password/setup-link").header("Authorization", owner.access))
+                .andExpect(status().isAccepted())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(""));
+        var mail=org.mockito.ArgumentCaptor.forClass(org.springframework.mail.SimpleMailMessage.class);
+        org.mockito.Mockito.verify(mailSender,org.mockito.Mockito.timeout(5000)).send(mail.capture());
+        assertThat(mail.getValue().getTo()).containsExactly(email);
+        String link=mail.getValue().getText().lines().filter(line->line.contains("/set-initial-password#token=")).findFirst().orElseThrow();
+        return URI.create(link).getFragment().substring("token=".length());
+    }
+    @Test void initialPasswordLink_shouldRejectChangedOfficialEmail() throws Exception {
+        PROVIDER.identity(Map.of("sub","setup-email-change","email","setup@example.com","email_verified",true));
+        Pair owner=pair(exchange(handoff("/api/auth/google-login-attempts",Map.of(),null),null,200));
+        String token=initialPasswordToken(owner,"setup@example.com");
+        jdbc.update("UPDATE users SET email='updated@example.com' WHERE email='setup@example.com'");
+        assertThat(setPassword(token,"Chosen 1234").getResponse().getStatus()).isEqualTo(422);
+        assertThat(users.findAll().getFirst().getPassword()).isNull();
+        assertThat(access(owner)).isEqualTo(200);
+    }
+    @Test void initialPasswordLink_shouldRejectExpiredLink() throws Exception {
+        PROVIDER.identity(Map.of("sub","setup-expired","email","expired@example.com","email_verified",true));
+        Pair owner=pair(exchange(handoff("/api/auth/google-login-attempts",Map.of(),null),null,200));
+        var user=users.findAll().getFirst();
+        byte[] expired=json.writeValueAsBytes(Map.of("owner",user.getId(),"sessionId",sessions.findAll().getFirst().getId(),
+                "email",user.getEmail(),"verifiedAt",user.getEmailVerifiedAt(),"expiresAt",Clock.systemUTC().instant().minusSeconds(1)));
+        String token=Base64.getUrlEncoder().withoutPadding().encodeToString(identityProofs.encrypt(expired,"initial-password-link:v1"));
+        assertThat(setPassword(token,"Chosen 1234").getResponse().getStatus()).isEqualTo(422);
+        assertThat(user.getPassword()).isNull();
+    }
+    @Test void initialPasswordLink_shouldRejectRevokedSessionAndRemainSeparateFromReset() throws Exception {
+        PROVIDER.identity(Map.of("sub","setup-revoked","email","revoked@example.com","email_verified",true));
+        Pair owner=pair(exchange(handoff("/api/auth/google-login-attempts",Map.of(),null),null,200));
+        mvc.perform(post("/api/auth/password-reset/request").contentType("application/json")
+                .content(json.writeValueAsString(Map.of("email","revoked@example.com")))).andExpect(status().isAccepted());
+        org.mockito.Mockito.verify(mailSender,org.mockito.Mockito.after(500).never())
+                .send(org.mockito.ArgumentMatchers.any(org.springframework.mail.SimpleMailMessage.class));
+        String token=initialPasswordToken(owner,"revoked@example.com");
+        mvc.perform(post("/api/auth/logout").contentType("application/json")
+                .content(json.writeValueAsString(Map.of("refreshToken",owner.refresh)))).andExpect(status().isNoContent());
+        assertThat(setPassword(token,"Chosen 1234").getResponse().getStatus()).isEqualTo(422);
+        assertThat(users.findAll().getFirst().getPassword()).isNull();
+    }
+    private MvcResult setPassword(String proof,String password) throws Exception {
+        return mvc.perform(post("/api/auth/initial-password").contentType("application/json").content(json.writeValueAsString(Map.of("newPassword",password,"token",proof)))).andReturn();
     }
     @Test void concurrentOwners_shouldNeverClaimTheSameGoogleIdentity() throws Exception {
         Pair owner=register("Owner"),other=register("Other");PROVIDER.identity(Map.of("sub","one-subject-two-owners","email","provider@example.com","email_verified",true));
@@ -168,7 +213,7 @@ class GoogleConnectionFlowIT extends AuthPostgresTestSupport {
     @org.junit.jupiter.params.provider.EnumSource(value=ControlledOidcProvider.TokenFault.class,names={"OLD_AUTH_TIME","MISSING_AUTH_TIME"})
     void reauthentication_shouldRequireActualFreshProviderAuthenticationTime(ControlledOidcProvider.TokenFault fault) throws Exception {
         PROVIDER.identity(Map.of("sub","freshness-subject","email","fresh@example.com","email_verified",true));Pair owner=pair(exchange(handoff("/api/auth/google-login-attempts",Map.of(),null),null,200));
-        PROVIDER.fault(fault);String destination=callbackDestination("/api/me/google-reauthentication-attempts",Map.of("operation","INITIAL_PASSWORD"),owner);
+        PROVIDER.fault(fault);String destination=callbackDestination("/api/me/google-reauthentication-attempts",Map.of("operation","EMAIL_CHANGE"),owner);
         assertThat(destination).startsWith("http://localhost:3000/auth/failure?error=");assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM recent_auth_proofs",Integer.class)).isZero();
         assertThat(sessions.count()).isOne();assertThat(access(owner)).isEqualTo(200);
     }
@@ -179,10 +224,15 @@ class GoogleConnectionFlowIT extends AuthPostgresTestSupport {
     }
     @Test void initialPasswordRevocationFailure_shouldRollbackPasswordProofAndEverySession() throws Exception {
         PROVIDER.identity(Map.of("sub","rollback-password-subject","email","rollbackpassword@example.com","email_verified",true));Pair owner=pair(exchange(handoff("/api/auth/google-login-attempts",Map.of(),null),null,200));
-        String proof=json.readTree(exchange(handoff("/api/me/google-reauthentication-attempts",Map.of("operation","INITIAL_PASSWORD"),owner),owner,200).getResponse().getContentAsString()).get("recentAuthProof").asString();
+        String proof=initialPasswordToken(owner,"rollbackpassword@example.com");
         org.mockito.Mockito.doAnswer(call->{call.callRealMethod();throw new IllegalStateException("Controlled revocation failure");}).when(sessionService).revokeAll(org.mockito.ArgumentMatchers.anyLong(),org.mockito.ArgumentMatchers.any());
-        org.assertj.core.api.Assertions.assertThatThrownBy(()->initialPasswords.set(users.findAll().getFirst().getId(),sessions.findAll().getFirst().getId(),"Chosen 1234",proof)).isInstanceOf(IllegalStateException.class);
-        assertThat(users.findAll().getFirst().getPassword()).isNull();assertThat(jdbc.queryForObject("SELECT consumed_at IS NULL FROM recent_auth_proofs",Boolean.class)).isTrue();assertThat(sessions.findAll()).allMatch(session->session.getRevokedAt()==null);assertThat(access(owner)).isEqualTo(200);
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->initialPasswords.set("Chosen 1234",proof,"127.0.0.1")).isInstanceOf(IllegalStateException.class);
+        assertThat(users.findAll().getFirst().getPassword()).isNull();
+        assertThat(sessions.findAll()).allMatch(session->session.getRevokedAt()==null);
+        assertThat(access(owner)).isEqualTo(200);
+        org.mockito.Mockito.reset(sessionService);
+        assertThat(setPassword(proof,"Chosen 1234").getResponse().getStatus()).isEqualTo(204);
+        assertThat(access(owner)).isEqualTo(401);
     }
     private String passwordProof(Pair owner,String operation) throws Exception {
         return json.readTree(mvc.perform(post("/api/me/reauthentications").header("Authorization",owner.access).contentType("application/json").content(json.writeValueAsString(Map.of("operation",operation,"password","Password 123")))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("recentAuthProof").asString();
@@ -196,7 +246,14 @@ class GoogleConnectionFlowIT extends AuthPostgresTestSupport {
         org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request=post(path).contentType("application/json").content(json.writeValueAsString(body));if(owner!=null)request.header("Authorization",owner.access);
         MvcResult start=mvc.perform(request).andExpect(status().isCreated()).andReturn();String setCookie=start.getResponse().getHeader("Set-Cookie");Cookie cookie=new Cookie("google_handshake",setCookie.substring(setCookie.indexOf('=')+1,setCookie.indexOf(';')));
         String authorization=json.readTree(start.getResponse().getContentAsString()).get("authorizationUrl").asString();String provider=mvc.perform(get(URI.create(authorization)).cookie(cookie)).andExpect(status().isFound()).andReturn().getResponse().getHeader("Location");
-        if(path.contains("reauthentication"))assertThat(provider).contains("max_age=0");
+        String query=URI.create(provider).getRawQuery();
+        var claimsParameter=java.util.Arrays.stream(query.split("&"))
+                .filter(parameter->parameter.startsWith("claims=")).findFirst();
+        if(path.contains("reauthentication")){
+            assertThat(query.split("&")).contains("max_age=0");
+            String claims=java.net.URLDecoder.decode(claimsParameter.orElseThrow().substring("claims=".length()),java.nio.charset.StandardCharsets.UTF_8);
+            assertThat(json.readTree(claims).path("id_token").path("auth_time").path("essential").asBoolean()).isTrue();
+        }else assertThat(claimsParameter).isEmpty();
         String callback=HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(provider)).GET().build(),HttpResponse.BodyHandlers.discarding()).headers().firstValue("Location").orElseThrow();
         String destination=mvc.perform(get(URI.create(callback)).cookie(cookie)).andExpect(status().isFound()).andExpect(header().doesNotExist("Set-Cookie")).andReturn().getResponse().getHeader("Location");
         return destination;

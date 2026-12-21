@@ -44,6 +44,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="security.identity.enabled",havingValue="true")
 public class GoogleOidcConfiguration {
+    private static final String REAUTHENTICATION_CLAIMS = "{\"id_token\":{\"auth_time\":{\"essential\":true}}}";
+
     @Bean
     public ClientRegistrationRepository googleClients(IdentityProperties properties,Environment environment) {
         String testIssuer=environment.getProperty("security.identity.test-issuer");
@@ -73,7 +75,9 @@ public class GoogleOidcConfiguration {
                 if(value==null)return null;
                 OAuthLoginAttempt.Purpose purpose=attempts.authorizationPurpose(request.getParameter("attempt"),GoogleCookieSupport.read(request));
                 if(purpose!=OAuthLoginAttempt.Purpose.REAUTH)return value;
-                Map<String,Object> additional=new java.util.LinkedHashMap<>(value.getAdditionalParameters());additional.put("max_age",0);
+                Map<String,Object> additional=new java.util.LinkedHashMap<>(value.getAdditionalParameters());
+                additional.put("max_age",0);
+                additional.put("claims",REAUTHENTICATION_CLAIMS);
                 return OAuth2AuthorizationRequest.from(value).additionalParameters(additional).authorizationRequestUri((String)null).build();
             }
         };

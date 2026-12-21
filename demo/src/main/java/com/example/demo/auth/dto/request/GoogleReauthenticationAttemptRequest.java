@@ -9,6 +9,6 @@ import tools.jackson.databind.JsonNode;
 
 @Getter @NoArgsConstructor
 public class GoogleReauthenticationAttemptRequest extends GoogleAttemptRequest {
-    @NotBlank @Pattern(regexp="EMAIL_CHANGE|INITIAL_PASSWORD|CONNECT_GOOGLE") private String operation;
+    @NotBlank @Pattern(regexp="EMAIL_CHANGE|CONNECT_GOOGLE") private String operation;
     @JsonSetter("operation") public void setOperation(JsonNode value){operation=text(value);}
 }

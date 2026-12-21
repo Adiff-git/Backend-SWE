@@ -4989,14 +4989,63 @@
         "x-feature-flag": "security.verification.enabled=true"
       }
     },
-    "/api/me/password": {
+    "/api/me/password/setup-link": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "requestInitialPasswordLink",
+        "summary": "Send a link to set the first local password",
+        "description": "Requires a current session with profile permission, a verified account email and no local password. Sends a five-minute link to the stored email address. The request has no body.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Link request accepted.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Sensitive response must not be cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          },
+          "429": {
+            "description": "Too many requests."
+          }
+        },
+        "x-required-authorities": [
+          "MANAGE_USER_PROFILE"
+        ],
+        "x-feature-flag": "security.verification.enabled=true"
+      }
+    },
+    "/api/auth/initial-password": {
       "post": {
         "tags": [
           "Authentication"
         ],
         "operationId": "setInitialPassword",
-        "summary": "Set first local password for a Google-only account",
-        "description": "Requires fresh INITIAL_PASSWORD proof of the already linked Google identity and original active bearer session. Atomically create BCrypt password, consume proof and revoke all sessions including current. Return no replacement tokens; sign in again. Already set returns 409; failed operation preserves credential/session state. Existing password changes use PUT /api/auth/password.",
+        "summary": "Set a first local password using the email link",
+        "description": "Submit the token from the frontend link fragment. The initiating session must still be active. Success sets the password and revokes all sessions without issuing replacement credentials.",
+        "security": [],
         "responses": {
           "204": {
             "description": "Successful response without a body.",
@@ -5013,17 +5062,11 @@
           "400": {
             "$ref": "#/components/responses/400"
           },
-          "401": {
-            "$ref": "#/components/responses/401"
+          "422": {
+            "description": "Invalid, expired, or already used link (INITIAL_PASSWORD_LINK_INVALID)."
           },
-          "403": {
-            "$ref": "#/components/responses/403"
-          },
-          "409": {
-            "$ref": "#/components/responses/409"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
+          "429": {
+            "description": "Too many attempts."
           },
           "503": {
             "$ref": "#/components/responses/503"
@@ -5038,14 +5081,11 @@
               },
               "example": {
                 "newPassword": "Chosen password 456",
-                "recentAuthProof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
               }
             }
           }
         },
-        "x-required-authorities": [
-          "MANAGE_USER_PROFILE"
-        ],
         "x-feature-flag": "security.verification.enabled=true"
       }
     },
@@ -5260,7 +5300,7 @@
         ],
         "operationId": "startGoogleReauthentication",
         "summary": "Start fresh already-linked Google authentication",
-        "description": "Only already linked Google identity may issue account proof. For EMAIL_CHANGE/CONNECT_GOOGLE use password instead when one exists. INITIAL_PASSWORD requires absent local password. Provider max_age=0 and auth_time enforce freshness. Retain frontend PKCE verifier. Serialize every initiation across LOGIN/LINK/REAUTH and coordinated tabs until the complete prior response and cookie processing settles. One active server generation; new initiation supersedes old attempt. Generation checks cannot order browser Set-Cookie responses. If overlapping responses strand correlation, wait for all to settle, discard flow data and restart serially. Same schemeful site in production; credentialed exact-origin CORS required. Cookie is not application authentication.",
+        "description": "Only already linked Google identity may issue account proof. For EMAIL_CHANGE/CONNECT_GOOGLE use password instead when one exists. Backend requests both max_age=0 and the essential auth_time ID token claim to enforce freshness. Retain frontend PKCE verifier. Serialize every initiation across LOGIN/LINK/REAUTH and coordinated tabs until the complete prior response and cookie processing settles. One active server generation; new initiation supersedes old attempt. Generation checks cannot order browser Set-Cookie responses. If overlapping responses strand correlation, wait for all to settle, discard flow data and restart serially. Same schemeful site in production; credentialed exact-origin CORS required. Cookie is not application authentication.",
         "responses": {
           "201": {
             "description": "Successful response.",
@@ -5320,7 +5360,7 @@
               "example": {
                 "codeChallenge": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
                 "codeChallengeMethod": "S256",
-                "operation": "INITIAL_PASSWORD"
+                "operation": "EMAIL_CHANGE"
               }
             }
           }
@@ -19759,17 +19799,17 @@
             "writeOnly": true,
             "x-max-utf8-bytes": 72
           },
-          "recentAuthProof": {
+          "token": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "pattern": "^[A-Za-z0-9_-]{43,1024}$",
             "minLength": 43,
-            "maxLength": 43,
+            "maxLength": 1024,
             "writeOnly": true
           }
         },
         "required": [
           "newPassword",
-          "recentAuthProof"
+          "token"
         ],
         "additionalProperties": false
       },
@@ -19844,7 +19884,6 @@
             "type": "string",
             "enum": [
               "EMAIL_CHANGE",
-              "INITIAL_PASSWORD",
               "CONNECT_GOOGLE"
             ]
           }

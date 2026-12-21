@@ -3,5 +3,7 @@ package com.example.demo.auth.service;
 import java.util.UUID;
 
 public interface InitialPasswordService {
-    void set(Long owner,UUID sid,String password,String proof);
+    void requestLink(Long owner, UUID sid, String clientIp);
+
+    void set(String password, String token, String clientIp);
 }

@@ -18,6 +18,9 @@ public class PasswordResetRateLimiter {
     private final LinkedHashMap<String, Window> requestIps = new LinkedHashMap<>();
     private final LinkedHashMap<String, Window> requestEmails = new LinkedHashMap<>();
     private final LinkedHashMap<String, Window> submitIps = new LinkedHashMap<>();
+    private final LinkedHashMap<String, Window> initialRequestIps = new LinkedHashMap<>();
+    private final LinkedHashMap<String, Window> initialRequestOwners = new LinkedHashMap<>();
+    private final LinkedHashMap<String, Window> initialSubmitIps = new LinkedHashMap<>();
 
     private record Window(long startedAt, int count) {}
 
@@ -37,6 +40,16 @@ public class PasswordResetRateLimiter {
 
     synchronized void checkSubmit(String ip) {
         hit(submitIps, ip, perIp, clock.millis());
+    }
+
+    synchronized void checkInitialPasswordRequest(String ip, Long owner) {
+        long now = clock.millis();
+        hit(initialRequestIps, ip, perIp, now);
+        hit(initialRequestOwners, owner.toString(), perEmail, now);
+    }
+
+    synchronized void checkInitialPasswordSubmit(String ip) {
+        hit(initialSubmitIps, ip, perIp, clock.millis());
     }
 
     private static void hit(LinkedHashMap<String, Window> windows, String key, int limit, long now) {

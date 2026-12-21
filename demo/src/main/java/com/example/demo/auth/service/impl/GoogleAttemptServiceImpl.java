@@ -70,10 +70,9 @@ public class GoogleAttemptServiceImpl implements GoogleAttemptService {
                     if(!owner.equals(local.getOwnerUserId()) || !sid.equals(local.getInitiatingSessionId())
                         || local.getOperation()!=RecentAuthProof.Operation.CONNECT_GOOGLE || local.getConsumedAt()!=null || !now.isBefore(local.getExpiresAt()))throw invalid();
                 } else {
-                    if(operation==null)throw invalid();
+                    if(operation==null || operation==OAuthLoginAttempt.Operation.INITIAL_PASSWORD)throw invalid();
                     boolean password=users.getUserSecuritySnapshot(owner).getEncodedPassword()!=null;
-                    if(password && operation!=OAuthLoginAttempt.Operation.INITIAL_PASSWORD)throw new IdentityException(400,"PASSWORD_REQUIRED","Use current-password authentication");
-                    if(password)throw new IdentityException(409,"PASSWORD_ALREADY_SET","A local password is already set");
+                    if(password)throw new IdentityException(400,"PASSWORD_REQUIRED","Use current-password authentication");
                 }
             }
             OAuthBrowserSlot slot=null;

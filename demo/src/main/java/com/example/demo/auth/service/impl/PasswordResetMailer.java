@@ -41,20 +41,30 @@ public class PasswordResetMailer {
     }
 
     public void send(PasswordResetTokenService.IssuedReset reset) {
+        sendLink(reset.email(), reset.expiresAt(), "Reset your password",
+                "Use this link to choose a new password:", linkFor(reset.token()));
+    }
+
+    void sendInitialPasswordLink(String email, String token, Instant expiresAt) {
+        sendLink(email, expiresAt, "Create your password", "Use this link to create your first password:",
+                frontendBaseUrl + "/set-initial-password#token=" + token);
+    }
+
+    private void sendLink(String email, Instant expiresAt, String subject, String instruction, String link) {
         executor.execute(() -> {
             try {
                 JavaMailSender sender = senders.getIfAvailable();
                 if (sender == null) throw new IllegalStateException("Mail unavailable");
-                long minutes = Math.max(1, Duration.between(clock.instant(), reset.expiresAt()).toMinutes());
+                long minutes = Math.max(1, Duration.between(clock.instant(), expiresAt).toMinutes());
                 SimpleMailMessage message = new SimpleMailMessage();
                 message.setFrom(from);
-                message.setTo(reset.email());
-                message.setSubject("Reset your password");
-                message.setText("Use this link to choose a new password:\n" + linkFor(reset.token())
+                message.setTo(email);
+                message.setSubject(subject);
+                message.setText(instruction + "\n" + link
                         + "\n\nThe link expires in " + minutes + " minutes and works once. If you did not ask for it, ignore this email.");
                 sender.send(message);
             } catch (RuntimeException failure) {
-                LOG.warn("Password reset email could not be sent");
+                LOG.warn("Password link email could not be sent");
             }
         });
     }

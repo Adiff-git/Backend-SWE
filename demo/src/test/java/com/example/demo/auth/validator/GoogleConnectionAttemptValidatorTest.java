@@ -22,7 +22,7 @@ class GoogleConnectionAttemptValidatorTest {
     }
     @Test void reauthentication_shouldSupportOnlyApprovedOperations(){
         try(jakarta.validation.ValidatorFactory factory=Validation.buildDefaultValidatorFactory()){
-            for(String operation:java.util.List.of("EMAIL_CHANGE","INITIAL_PASSWORD","CONNECT_GOOGLE")){
+            for(String operation:java.util.List.of("EMAIL_CHANGE","CONNECT_GOOGLE")){
                 GoogleReauthenticationAttemptRequest request=json.readValue("{\"codeChallenge\":\""+"A".repeat(43)+"\",\"codeChallengeMethod\":\"S256\",\"operation\":\""+operation+"\"}",GoogleReauthenticationAttemptRequest.class);
                 assertThat(factory.getValidator().validate(request)).isEmpty();
             }

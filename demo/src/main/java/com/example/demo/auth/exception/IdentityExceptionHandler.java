@@ -35,7 +35,7 @@ public class IdentityExceptionHandler {
     }
     private boolean featurePath(String path){
         return path.endsWith("/api/auth/register") || path.contains("/api/auth/registration-verifications/") || path.contains("/api/auth/google-")
-            || path.contains("/api/me/email-verification-challenges") || path.contains("/api/me/reauthentications") || path.endsWith("/api/me/password") || path.contains("/api/me/google-");
+            || path.contains("/api/me/email-verification-challenges") || path.contains("/api/me/reauthentications") || path.endsWith("/api/auth/initial-password") || path.endsWith("/api/me/password/setup-link") || path.contains("/api/me/google-");
     }
     private IdentityException inputError(jakarta.servlet.http.HttpServletRequest request){
         boolean registration=request.getRequestURI().contains("registration-verifications");

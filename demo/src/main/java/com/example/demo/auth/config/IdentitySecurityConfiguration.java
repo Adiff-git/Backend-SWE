@@ -19,18 +19,18 @@ public class IdentitySecurityConfiguration {
     @Bean @Order(-3)
     public SecurityFilterChain registrationChain(HttpSecurity http,IdentityProperties properties) throws Exception {
         common(http,properties);
-        http.securityMatcher("/api/auth/register","/api/auth/registration-verifications/confirm","/api/auth/registration-verifications/resend","/api/auth/password-reset","/api/auth/password-reset/request")
-            .authorizeHttpRequests(a->a.requestMatchers(HttpMethod.POST,"/api/auth/register","/api/auth/registration-verifications/confirm","/api/auth/registration-verifications/resend","/api/auth/password-reset","/api/auth/password-reset/request").permitAll().anyRequest().denyAll());
+        http.securityMatcher("/api/auth/register","/api/auth/registration-verifications/confirm","/api/auth/registration-verifications/resend","/api/auth/password-reset","/api/auth/password-reset/request","/api/auth/initial-password")
+            .authorizeHttpRequests(a->a.requestMatchers(HttpMethod.POST,"/api/auth/register","/api/auth/registration-verifications/confirm","/api/auth/registration-verifications/resend","/api/auth/password-reset","/api/auth/password-reset/request","/api/auth/initial-password").permitAll().anyRequest().denyAll());
         return http.build();
     }
     @Bean @Order(-2)
     public SecurityFilterChain identityProfileChain(HttpSecurity http,IdentityProperties properties,CurrentStateJwtConverter converter,
             ApiAuthenticationEntryPoint entry,ApiAccessDeniedHandler denied) throws Exception {
         common(http,properties);
-        http.securityMatcher("/api/me/email-verification-challenges","/api/me/email-verification-challenges/**","/api/me/reauthentications","/api/me/password","/api/me/google-connection","/api/me/google-connection-attempts","/api/me/google-reauthentication-attempts")
+        http.securityMatcher("/api/me/email-verification-challenges","/api/me/email-verification-challenges/**","/api/me/reauthentications","/api/me/password/setup-link","/api/me/google-connection","/api/me/google-connection-attempts","/api/me/google-reauthentication-attempts")
             .exceptionHandling(e->e.authenticationEntryPoint(entry).accessDeniedHandler(denied))
             .authorizeHttpRequests(a->a.requestMatchers(HttpMethod.GET,"/api/me/email-verification-challenges/*","/api/me/google-connection").hasAuthority("MANAGE_USER_PROFILE")
-                .requestMatchers(HttpMethod.POST,"/api/me/email-verification-challenges","/api/me/email-verification-challenges/*/confirm","/api/me/reauthentications","/api/me/password","/api/me/google-connection-attempts","/api/me/google-reauthentication-attempts").hasAuthority("MANAGE_USER_PROFILE").anyRequest().denyAll())
+                .requestMatchers(HttpMethod.POST,"/api/me/email-verification-challenges","/api/me/email-verification-challenges/*/confirm","/api/me/reauthentications","/api/me/password/setup-link","/api/me/google-connection-attempts","/api/me/google-reauthentication-attempts").hasAuthority("MANAGE_USER_PROFILE").anyRequest().denyAll())
             .oauth2ResourceServer(o->o.authenticationEntryPoint(entry).accessDeniedHandler(denied).jwt(j->j.jwtAuthenticationConverter(converter)));
         return http.build();
     }

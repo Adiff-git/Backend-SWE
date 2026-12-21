@@ -10,7 +10,7 @@ import tools.jackson.databind.JsonNode;
 @Getter @NoArgsConstructor
 public class InitialPasswordRequest extends IdentityRequest {
     @NotBlank private String newPassword;
-    @NotBlank @Pattern(regexp="[A-Za-z0-9_-]{43}") private String recentAuthProof;
+    @NotBlank @Pattern(regexp="[A-Za-z0-9_-]{43,1024}") private String token;
     @JsonSetter("newPassword") public void setNewPassword(JsonNode value){newPassword=text(value);}
-    @JsonSetter("recentAuthProof") public void setRecentAuthProof(JsonNode value){recentAuthProof=text(value);}
+    @JsonSetter("token") public void setToken(JsonNode value){token=text(value);}
 }
