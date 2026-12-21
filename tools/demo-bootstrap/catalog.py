@@ -295,6 +295,8 @@ def resolve_proposal(source: dict[str, Any], proposal: dict[str, Any], rules: di
                 and product["name"].replace(removed, "").strip() == name
                 and edit.get("dimension") in dimensions,
                 "NAME_NORMALIZATION", "Title edit must be one evidenced option phrase removal")
+    description = product.get("description")
+    flags = list(proposal.get("flags", []))
     variants = []
     dimension_specs = {"RAM": "physical_ram", "Storage": "internal_storage", "Capacity": "battery_capacity",
                        "Power": "power", "Cable Length": "cable_length", "Pack Size": "pack_size"}
@@ -344,7 +346,7 @@ def resolve_proposal(source: dict[str, Any], proposal: dict[str, Any], rules: di
                          "selling_price": source["approved_overlay"]["base_price"] if index == 0 else price,
                          "technical_specifications": spec, "origin": "SOURCE" if index == 0 else "SYNTHETIC_DEMO",
                          "price_factors": factors})
-    return {"product": {"id": pid, "name": name, "description": product.get("description"),
+    return {"product": {"id": pid, "name": name, "description": description,
                          "category_id": source["approved_overlay"]["category_id"], "status": "PUBLISHED",
                          "category_label": product["category_label"], "source_identity": source["source_identity"]},
-            "variants": variants, "flags": proposal.get("flags", []), "enriched": len(variants) > 1}
+            "variants": variants, "flags": flags, "enriched": len(variants) > 1}

@@ -60,6 +60,36 @@ The orchestration and reviewed release are implemented. Full import, exact distr
 fresh/commit/readiness checks passed. Startup refuses an unapproved or changed artifact. See tasks.md for
 completed work and outstanding acceptance.
 
+## Ngôn ngữ dữ liệu demo
+
+Tên và mô tả sản phẩm lấy từ Catalog-Data bằng tiếng Anh. Tên dòng sản phẩm
+có thể bỏ đúng cụm chỉ tùy chọn biến thể đã được xác minh trong dữ liệu nguồn.
+Tên thương hiệu, model, đơn vị và chuẩn kỹ thuật dùng nguyên bản.
+
+Tên hiển thị danh mục dùng tiếng Việt theo `rules/category-labels.json`. UUID
+danh mục và nhãn nguồn dùng cho phân bố, phân loại biến thể và các bộ lọc vẫn
+dựa trên danh mục đã duyệt. Bộ lọc thông số nhận diện cả nhãn tiếng Việt và
+nhãn tiếng Anh của dữ liệu cũ.
+
+Tên tài khoản mẫu, địa chỉ, phiếu giảm giá, đánh giá, ghi chú và lý do hủy đơn,
+cùng nội dung trang chủ được viết bằng tiếng Việt. SKU, mã voucher, tên đăng
+nhập và các khóa thông số phục vụ API dùng định dạng kỹ thuật hiện có.
+Thay đổi nội dung này cần một ứng viên mới để duyệt trước khi phát hành.
+
+Bản cài cục bộ `demo-v13` dành cho lần tạo lại tiếp theo. Có thể dùng image
+helper `backend-swe-demo-bootstrap:demo-v13` đã kiểm tra cùng gói đó. Khi chủ
+dự án đã quyết định tạo lại, chọn đúng gói và chạy chế độ fresh như sau.
+
+```bash
+docker image tag backend-swe-demo-bootstrap:demo-v13 backend-swe-demo-bootstrap:local
+DEMO_BOOTSTRAP_ARTIFACT=.private/demo-bootstrap/artifacts/demo-v13 bash scripts/start-dev.sh --fresh
+```
+
+Sau khi nhập thành công, đặt `DEMO_BOOTSTRAP_ARTIFACT` trong `.env.local` thành
+`.private/demo-bootstrap/artifacts/demo-v13` cho các lần khởi động bình thường.
+Cấu hình khởi động bình thường trước lần tạo lại dùng gói đã ghi trong cơ sở
+dữ liệu hiện tại.
+
 ## Maintainer sequence
 
 1. Create an exact source snapshot using `git -c core.autocrlf=false archive` at
@@ -119,7 +149,7 @@ token-checked removal. Post-commit readiness/report failures do not authorize re
 ## Current evidence
 
 The published release evidence below covers `draft/version-1` with V1–V30.
-Select the approved `demo-v11` release for V1–V42 and V44–V57. V39 seeds COD as baseline data. Seeded historical orders keep
+Select the approved `demo-v13` release for V1–V42 and V44–V57. V39 seeds COD as baseline data. Seeded historical orders keep
 their original totals and default checkout fields. Orders placed through the
 checkout API use a payment method and include the shipping fee. V40 imports direct
 discounts as separate records before linking products, preserving the reviewed

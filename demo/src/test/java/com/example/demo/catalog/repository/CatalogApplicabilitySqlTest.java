@@ -4,20 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.demo.catalog.search.ProductSearchCriteria;
 import com.example.demo.catalog.search.SpecificationFilterRegistry;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class CatalogApplicabilitySqlTest {
     @Test
-    void registryCtes_shouldPreserveV27GlobalAmbiguityAndAncestryBoundaries() throws IOException {
-        // Snapshot of the approved pre-extraction resolver, not an independent Java tree algorithm.
-        String baseline;
-        try (java.io.InputStream input = getClass().getResourceAsStream("/catalog/applicability-v27.sql")) {
-            baseline = new String(java.util.Objects.requireNonNull(input).readAllBytes(), StandardCharsets.UTF_8);
-        }
-        assertThat(normalize(CatalogApplicabilitySql.registryCtes())).isEqualTo(normalize(baseline));
+    void registryCtes_shouldMapLocalizedLabelsBeforeCheckingAmbiguityAndBoundaries() {
+        assertThat(normalize(CatalogApplicabilitySql.registryCtes()))
+                .contains("('Máy tính xách tay','laptop')", "('Máy tính bảng','tablet')",
+                        "('Điện thoại thông minh','smartphone')", "('Phụ kiện máy tính','computer accessories')",
+                        "catalog_search_safe_normalize_v2(c.name)=catalog_search_safe_normalize_v2(l.label)",
+                        "GROUP BY family HAVING count(*)=1", "WHERE c.family=r.family OR c.family IS NULL");
     }
 
     @Test

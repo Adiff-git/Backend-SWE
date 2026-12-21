@@ -26,6 +26,9 @@ Proposal schema: product_id, source_identity, source_record_sha256, dimensions
 (name -> original value), original_evidence (name -> source path plus quotation),
 combinations (list of option maps including the original), specification_updates
 (one map per combination), name, name_edit_evidence, flags, rationale.
+
+Keep the source product name and description in their original language.
+Keep source quotes, names, and canonical option maps in their original form.
 Record actual model/provider identity if known, prompt SHA-256 and response SHA-256.
 If identity is unavailable, record UNKNOWN; never invent a model invocation.
 

@@ -187,6 +187,9 @@ def candidate(source: Path, workspace: Path, output: Path) -> dict:
     require(len(proposals) == len(by_id) == 1500, "PROPOSAL_COVERAGE", "Exactly one proposal per source product is required")
     options, pricing = read_json(RULE_ROOT / "options.json"), read_json(RULE_ROOT / "pricing.json")
     distributions = read_json(RULE_ROOT / "distributions.json")
+    category_labels = read_json(RULE_ROOT / "category-labels.json")
+    require(category_labels.keys() == category_map.keys(), "CATEGORY_LABELS",
+            "Vietnamese display labels must cover exactly the approved demo categories")
     resolved = [resolve_proposal(r, by_id[r["product"]["id_proposal"]], options, pricing) for r in rows]
     variants = [v for r in resolved for v in r["variants"]]
     require(len({v["id"] for v in variants}) == len(variants)
@@ -195,6 +198,7 @@ def candidate(source: Path, workspace: Path, output: Path) -> dict:
     new_workspace(output)
     brands = {}
     product_rows = []
+    names_by_id = {}
     provenance = []
     duplicate_groups = defaultdict(list)
     for source_row, resolved_row in zip(rows, resolved):
@@ -209,6 +213,7 @@ def candidate(source: Path, workspace: Path, output: Path) -> dict:
             product["brand_id"] = None
             resolved_row["flags"].append("BRAND_UNCONFIRMED_OMITTED")
         product_rows.append(product)
+        names_by_id[product["id"]] = product["name"]
         duplicate_groups[re.sub(r"[^a-z0-9]+", " ", source_row["product"]["name"].lower()).strip()].append(product["id"])
         provenance.append({"product_id": product["id"], "source_identity": source_row["source_identity"],
                            "original_name":source_row['product']['name'],"original_description":source_row['product'].get('description'),
@@ -218,11 +223,12 @@ def candidate(source: Path, workspace: Path, output: Path) -> dict:
                            "original_base_price": source_row["approved_overlay"]["base_price"],
                            "source_fact_fields": ["name", "description", "category", "original_variant", "image"],
                            "synthetic_fields": ["sibling_options", "sibling_price", "sibling_specifications", "local_publication"],
+                           "flags": resolved_row["flags"],
                            "proposal": by_id[product["id"]]})
     write_jsonl(output / "catalog/products.jsonl", sorted(product_rows, key=lambda r: r["id"]))
     write_jsonl(output / "catalog/variants.jsonl", sorted(variants, key=lambda r: r["id"]))
     atomic_json(output / "catalog/categories.json", sorted(
-        [{"id": c["category_uuid"], "name": c["source_category"], "parent_category_id": c["parent_uuid"]}
+        [{"id": c["category_uuid"], "name": category_labels[c["source_category"]], "parent_category_id": c["parent_uuid"]}
          for c in category_map.values()], key=lambda c: (c["parent_category_id"] is not None, c["id"])))
     atomic_json(output / "catalog/brands.json", sorted(brands.values(), key=lambda r: r["id"]))
     images = []
@@ -234,7 +240,7 @@ def candidate(source: Path, workspace: Path, output: Path) -> dict:
                        "bytes": original["file_size_bytes"], "content_type": "image/webp",
                        "width": original["width"], "height": original["height"],
                        "object_key": f"images/demo-bootstrap/demo-v1/{pid}/{original['sha256']}.webp",
-                       "alt_text": "Source product gallery image", "display_order": 0, "is_primary": True})
+                       "alt_text": f"Ảnh sản phẩm {names_by_id[pid]}", "display_order": 0, "is_primary": True})
     atomic_json(output / "assets/images.json", sorted(images, key=lambda r: r["product_id"]))
     write_jsonl(output / "provenance/fields.jsonl", sorted(provenance, key=lambda r: r["product_id"]))
     write_jsonl(output / "provenance/source-links.jsonl", [])
@@ -292,7 +298,7 @@ def validate_reviews(root: Path, decisions: Path) -> dict:
     fields=jsonl(root/'provenance/fields.jsonl')
     products=jsonl(root/'catalog/products.jsonl')
     variant_counts=Counter(r['product_id'] for r in jsonl(root/'catalog/variants.jsonl'))
-    required={r['product_id'] for r in fields if r['proposal'].get('flags')}
+    required={r['product_id'] for r in fields if r.get('flags', r['proposal'].get('flags'))}
     for category in sorted({p['category_label'] for p in products}):
         members=sorted(p['id'] for p in products if p['category_label']==category and variant_counts[p['id']]>1)
         required.update(StableRandom('human-review:'+category).shuffle(members)[:(len(members)+9)//10])
@@ -329,10 +335,11 @@ def review_package(root: Path) -> dict:
                         for v in variants[pid])
         sections.append('<details><summary>'+escape(products[pid]['category_label'])+' — '+escape(products[pid]['name'])+'</summary>'
                         '<p>Product '+escape(pid)+'; source '+escape(source['source_identity'])+'</p>'
-                        '<p>Flags: '+escape(proposal.get('flags',[]))+'</p><p>'+escape(proposal.get('rationale',''))+'</p>'
+                        '<p>Original title: '+escape(source.get('original_name',''))+'</p>'
+                        '<p>Original description: '+escape(source.get('original_description',''))+'</p>'
+                        '<p>Flags: '+escape(source.get('flags',proposal.get('flags',[])))+'</p><p>'+escape(proposal.get('rationale',''))+'</p>'
                         '<p>Original option evidence: '+escape(proposal.get('original_evidence',{}))+'</p>'
                         '<p>Title edit: '+escape(proposal.get('name_edit_evidence',{}))+'</p><ul>'+details+'</ul></details>')
-        sections[-1]=sections[-1].replace('<p>Flags:', '<p>Original title: '+escape(source.get('original_name',''))+'</p><p>Original description: '+escape(source.get('original_description',''))+'</p><p>Flags:',1)
     page='<!doctype html><meta charset="utf-8"><title>Private demo candidate review</title><style>body{font:16px system-ui;max-width:1100px;margin:32px auto;padding:16px;line-height:1.5}details{border:1px solid #bbb;padding:12px;margin:8px 0}summary{cursor:pointer;font-weight:600}code{overflow-wrap:anywhere}</style>'
     page+='<h1>Private educational candidate — NOT APPROVED</h1><p>Team/instructor access only. Public redistribution and commercial use prohibited. Copyright and reuse permissions UNVERIFIED.</p>'
     page+='<p>Payload digest: <code>'+escape(summary['payload_digest'])+'</code></p><p>'+escape(len(sections))+' required human decisions. Review all flagged records and the deterministic category sample; record genuine decisions in pending-decisions.jsonl. No automatic approval is generated.</p>'

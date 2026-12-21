@@ -12,6 +12,13 @@ WITH review_stats AS (
 SELECT jsonb_build_object(
  'review_count_groups',(SELECT jsonb_agg(COALESCE(c.n,0) ORDER BY b.band) FROM generate_series(0,4) b(band) LEFT JOIN counts c USING(band)),
  'average_rating_groups',(SELECT jsonb_agg(COALESCE(r.n,0) ORDER BY b.band) FROM generate_series(0,4) b(band) LEFT JOIN ratings r USING(band)),
+ 'product_display_errors',(SELECT COUNT(*) FROM bootstrap_rows s LEFT JOIN products p ON p.id=(s.body->>'id')::uuid
+   WHERE s.kind='products' AND (p.id IS NULL OR p.name IS DISTINCT FROM s.body->>'name'
+     OR p.description IS DISTINCT FROM s.body->>'description')),
+ 'category_display_errors',(SELECT COUNT(*) FROM bootstrap_rows s LEFT JOIN categories c ON c.id=(s.body->>'id')::uuid
+   WHERE s.kind='categories' AND (c.id IS NULL OR c.name IS DISTINCT FROM s.body->>'name')),
+ 'review_comment_errors',(SELECT COUNT(*) FROM bootstrap_rows s LEFT JOIN product_reviews r ON r.id=(s.body->>'id')::bigint
+   WHERE s.kind='product_reviews' AND (r.id IS NULL OR r.comment IS DISTINCT FROM s.body->>'comment')),
  'review_ownership_errors',(SELECT COUNT(*) FROM product_reviews r JOIN order_items i ON i.id=r.order_item_id
    JOIN orders o ON o.id=i.order_id JOIN users u ON u.id=r.author_id WHERE o.status<>'COMPLETED'
    OR o.customer_id<>r.author_id OR i.product_id<>r.product_id OR u.account_status<>'ACTIVE'

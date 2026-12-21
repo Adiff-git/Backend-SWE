@@ -45,7 +45,7 @@ public class PasswordResetRateLimiter {
     synchronized void checkInitialPasswordRequest(String ip, Long owner) {
         long now = clock.millis();
         hit(initialRequestIps, ip, perIp, now);
-        hit(initialRequestOwners, owner.toString(), perEmail, now);
+        hit(initialRequestOwners, String.valueOf(owner), perEmail, now);
     }
 
     synchronized void checkInitialPasswordSubmit(String ip) {
