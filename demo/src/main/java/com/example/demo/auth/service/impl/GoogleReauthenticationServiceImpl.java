@@ -38,12 +38,11 @@ public class GoogleReauthenticationServiceImpl implements GoogleReauthentication
         if(bearer==null || owner==null || !owner.toString().equals(bearer.getSubject()) || !sid.toString().equals(bearer.getClaimAsString("sid")))throw invalid();
         users.getUserEntityForUpdate(owner);
         if(!users.getUserSecuritySnapshot(owner).getAuthorities().contains("MANAGE_USER_PROFILE"))throw new IdentityException(403,"ACCOUNT_OPERATION_FORBIDDEN","Profile permission is required");OAuthHandoff handoff=handoffs.lockForRedemption(id,hash,verifier);
-        if(handoff.getPurpose()!=purpose() || handoff.getOperation()==null)throw invalid();
+        if(handoff.getPurpose()!=purpose() || handoff.getOperation()==null || handoff.getOperation()==OAuthHandoff.Operation.INITIAL_PASSWORD)throw invalid();
         AuthenticationSession session=sessions.getSessionEntityForUpdate(sid);
         if(!owner.equals(session.getUserId()) || !session.isActiveAt(clock.instant()) || users.getUserSecuritySnapshot(owner).getAccountStatus()!=AccountStatus.ACTIVE)throw invalid();
         GoogleIdentity identity=identities.findByProviderAndIssuerAndSubject("GOOGLE",handoff.getValidatedIssuer(),handoff.getSubject()).filter(i->owner.equals(i.getUserId())).orElseThrow(this::invalid);
         if(users.getUserSecuritySnapshot(owner).getEncodedPassword()!=null){
-            if(handoff.getOperation()==OAuthHandoff.Operation.INITIAL_PASSWORD)throw new IdentityException(409,"PASSWORD_ALREADY_SET","A local password is already set");
             throw new IdentityException(400,"PASSWORD_REQUIRED","Use current-password authentication");
         }
         Object result=recent.google(owner,sid,RecentAuthProof.Operation.valueOf(handoff.getOperation().name()),identity.getId(),handoff.getAuthenticatedAt());handoffs.consume(handoff);

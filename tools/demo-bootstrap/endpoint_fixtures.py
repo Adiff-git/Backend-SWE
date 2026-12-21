@@ -22,7 +22,7 @@ def endpoint_fixture_image(images):
     """Reuse the bytes of a reviewed image under an independently tracked fixture key."""
     source = min(images, key=lambda image: image['product_id'])
     return {**source, 'id': FIXTURE_IMAGE_ID, 'product_id': FIXTURE_PRODUCT_ID,
-            'object_key': FIXTURE_IMAGE_KEY, 'alt_text': 'Demo laptop fixture image'}
+            'object_key': FIXTURE_IMAGE_KEY, 'alt_text': 'Ảnh minh họa laptop mẫu V55'}
 
 
 def import_endpoint_fixtures(connection, anchor, admin_password, base_counts):
@@ -31,7 +31,7 @@ def import_endpoint_fixtures(connection, anchor, admin_password, base_counts):
     password_hash = bcrypt.hashpw(admin_password.encode(), bcrypt.gensalt(rounds=10)).decode()
     admin = connection.execute(
         """INSERT INTO users(username, display_name, email, password, account_status, joined_at, email_verified_at)
-           VALUES (%s,'Demo Administrator','demo_admin@demo.example.invalid',%s,'ACTIVE',
+           VALUES (%s,'Quản trị viên mẫu','demo_admin@demo.example.invalid',%s,'ACTIVE',
                    %s::timestamptz-interval '30 days',%s::timestamptz-interval '30 days') RETURNING id""",
         (ADMIN_USERNAME, password_hash, anchor, anchor),
     ).fetchone()['id']

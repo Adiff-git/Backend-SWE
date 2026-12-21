@@ -6,7 +6,7 @@ FROM bootstrap_import_runs r
 JOIN users a ON a.username='demo_admin'
 JOIN users b ON b.username='demo_cancellation'
 JOIN users c ON c.username='demo_checkout'
-JOIN categories n ON n.name='Laptop' AND n.parent_category_id IS NOT NULL
+JOIN categories n ON n.id='31549723-c1a2-56a6-a1a1-64da36e16f65' AND n.parent_category_id IS NOT NULL
 JOIN payment_methods pm ON pm.code='VNPAY'
 JOIN payment_methods cod ON cod.code='COD'
 WHERE r.id=1;
@@ -32,23 +32,23 @@ INSERT INTO vouchers(code,title,discount_type,discount_value,minimum_subtotal,va
 SELECT v.code,v.title,'FIXED_AMOUNT',50000,500000,f.anchor-interval '1 day',f.anchor+interval '30 days',
        TRUE,100,1,v.category_id,TRUE
 FROM endpoint_fixture_context f
-CROSS JOIN LATERAL (VALUES ('DEMO_OPEN_CODE','Demo claimable voucher',NULL::uuid),
-                           ('DEMO_LAPTOP_CODE','Demo laptop voucher',f.laptop_id)) v(code,title,category_id);
+CROSS JOIN LATERAL (VALUES ('DEMO_OPEN_CODE','Mã giảm giá 50.000 ₫',NULL::uuid),
+                           ('DEMO_LAPTOP_CODE','Giảm 50.000 ₫ khi mua laptop',f.laptop_id)) v(code,title,category_id);
 
 -- The importer tracks a separate object key with the same bytes as this reviewed image.
 INSERT INTO product_images(id,product_id,object_key,alt_text,content_type,byte_size,width,height,display_order,is_primary,created_at)
 SELECT 'beae0010-0000-4000-8000-000000000005','beae0010-0000-4000-8000-000000000001',
-       'images/demo-bootstrap/v55/fixture-laptop','Demo laptop fixture image',i.content_type,i.byte_size,i.width,i.height,0,TRUE,f.anchor
+       'images/demo-bootstrap/v55/fixture-laptop','Ảnh minh họa laptop mẫu V55',i.content_type,i.byte_size,i.width,i.height,0,TRUE,f.anchor
 FROM endpoint_fixture_context f CROSS JOIN LATERAL (SELECT content_type,byte_size,width,height FROM product_images ORDER BY product_id LIMIT 1) i;
 INSERT INTO image_uploads(id,owner_user_id,staging_key,final_key,content_type,status,expires_at,created_at)
 SELECT 'beae0010-0000-4000-8000-000000000004',f.admin_id,'demo-v55/banner-staging',i.object_key,i.content_type,
        'COMPLETED',f.anchor+interval '1 hour',f.anchor
 FROM endpoint_fixture_context f JOIN product_images i ON i.id='beae0010-0000-4000-8000-000000000005';
 INSERT INTO store_branches(display_order,name,address,opening_hours,active)
-VALUES (0,'Demo Ho Chi Minh City','100 Demo Street, Ho Chi Minh City','08:00–21:00',TRUE),
-       (1,'Demo closed branch','200 Demo Street, Ho Chi Minh City',NULL,FALSE);
+VALUES (0,'Chi nhánh TP. Hồ Chí Minh','100 đường Mẫu, TP. Hồ Chí Minh','08:00–21:00',TRUE),
+       (1,'Chi nhánh tạm đóng','200 đường Mẫu, TP. Hồ Chí Minh',NULL,FALSE);
 INSERT INTO homepage_banners(display_order,image_id,title,link_path,active)
-VALUES (0,'beae0010-0000-4000-8000-000000000004','Demo laptop collection','/products',TRUE);
+VALUES (0,'beae0010-0000-4000-8000-000000000004','Bộ sưu tập laptop','/products',TRUE);
 INSERT INTO homepage_featured_products(display_order,product_id)
 VALUES (0,'beae0010-0000-4000-8000-000000000001');
 UPDATE store_settings s SET shipping_fee=45000,version=1,updated_by=f.admin_id,updated_at=f.anchor
@@ -72,7 +72,7 @@ INSERT INTO orders(customer_id,order_number,placed_at,status,recipient_name_snap
                    shipping_fee,payment_method_id,customer_note)
 SELECT f.buyer_id,o.number,f.anchor-interval '3 hours',o.status,a.recipient_name,a.recipient_phone,a.address_text,
        2000000,2045000,CASE WHEN o.status='COMPLETED' THEN f.anchor-interval '1 hour' END,
-       FALSE,45000,o.method,'Synthetic endpoint fixture'
+       FALSE,45000,o.method,'Vui lòng gọi trước khi giao hàng.'
 FROM endpoint_fixture_context f JOIN addresses a ON a.user_id=f.buyer_id AND a.is_default
 CROSS JOIN LATERAL (VALUES ('DEMO-V55-VNPAY-APPROVE','CONFIRMED',f.vnpay_id),
                            ('DEMO-V55-VNPAY-REJECT','CONFIRMED',f.vnpay_id),
@@ -115,7 +115,7 @@ JOIN (VALUES ('demo-v55-fixture-approve','DEMO-V55-VNPAY-APPROVE','ORDER_CREATED
 UPDATE order_payments p SET payment_session_id=s.id FROM checkout_payment_sessions s
 WHERE p.order_id=s.order_id AND s.txn_ref IN ('DEMOV55APPROVE','DEMOV55REJECT');
 INSERT INTO order_cancellation_requests(order_id,user_id,reason,requested_at)
-SELECT o.id,o.customer_id,'Synthetic cancellation request',f.anchor-interval '30 minutes'
+SELECT o.id,o.customer_id,'Tôi đặt nhầm sản phẩm và muốn hủy đơn hàng.',f.anchor-interval '30 minutes'
 FROM orders o CROSS JOIN endpoint_fixture_context f
 WHERE o.order_number IN ('DEMO-V55-VNPAY-APPROVE','DEMO-V55-VNPAY-REJECT');
 WITH credit AS (

@@ -9,6 +9,7 @@ from typing import Any
 import uuid
 from collections import Counter
 import math
+import unicodedata
 import heapq
 from datetime import timedelta
 
@@ -16,6 +17,37 @@ from bootstrap import canonical_bytes, require
 
 SEED = 20261126
 NAMESPACE = uuid.UUID("8a640d78-c0bd-5b62-b550-cb3f0ece988a")
+
+VOUCHER_TITLES = {
+    "valid-fixed": "Giảm 100.000 ₫ cho đơn từ 500.000 ₫",
+    "valid-percentage": "Giảm 10% cho đơn từ 500.000 ₫",
+    "minimum-spend-unmet": "Giảm 200.000 ₫ cho đơn từ 5.000.000 ₫",
+    "expired": "Phiếu giảm giá đã hết hạn",
+    "scheduled": "Phiếu giảm giá sắp có hiệu lực",
+    "disabled": "Phiếu giảm giá đã ngừng áp dụng",
+    "globally-exhausted": "Phiếu giảm giá đã hết lượt sử dụng",
+    "customer-exhausted": "Phiếu giảm giá đã hết lượt của khách hàng",
+}
+
+CATEGORY_SEARCH_QUERIES = {
+    "Laptop": "laptop",
+    "Tablet": "máy tính bảng",
+    "Smartphone": "điện thoại thông minh",
+    "Smartwatch": "đồng hồ thông minh",
+    "Headphone & Earbuds": "tai nghe",
+    "Speaker": "loa",
+    "Charger & Power Bank": "bộ sạc và pin dự phòng",
+    "Phone Accessories": "phụ kiện điện thoại",
+    "Computer Accessories": "phụ kiện máy tính",
+}
+
+
+def customer_name(uid: int) -> str:
+    return f"Khách hàng mẫu {uid:03d}"
+
+
+def customer_address(uid: int) -> str:
+    return f"{uid:03d} đường Mẫu, TP. Hồ Chí Minh"
 
 
 class StableRandom:
@@ -307,20 +339,20 @@ def resolved_graph(root, anchor: datetime, private_password: str):
     for uid in range(1,501):
         username = accounts[uid]["username"] if uid in accounts else f"synthetic_customer_{uid:03d}"
         password = bcrypt.hashpw(private_password.encode(),bcrypt.gensalt(rounds=10)).decode() if uid in accounts else None
-        yield "users", {"id":uid,"display_name":f"Synthetic Customer {uid:03d}","username":username,
+        yield "users", {"id":uid,"display_name":customer_name(uid),"username":username,
                         "password":password,"email":f"{username}@demo.example.invalid","phone_number":f"09{uid:08d}",
                         "account_status":"ACTIVE","joined_at":stamp(month_offset(anchor,-13))}
         aid = uid*2-1 if uid <=12 else uid+12
-        yield "addresses", {"id":aid,"recipient_name":f"Synthetic Customer {uid:03d}","recipient_phone":f"09{uid:08d}",
-                            "address_text":f"Educational demo address {uid:03d}, Ho Chi Minh City", "is_default":True,"user_id":uid}
+        yield "addresses", {"id":aid,"recipient_name":customer_name(uid),"recipient_phone":f"09{uid:08d}",
+                            "address_text":customer_address(uid), "is_default":True,"user_id":uid}
         if uid<=12:
-            yield "addresses", {"id":aid+1,"recipient_name":f"Synthetic Customer {uid:03d}","recipient_phone":f"09{uid:08d}",
-                                "address_text":f"Educational alternate address {uid:03d}","is_default":False,"user_id":uid}
+            yield "addresses", {"id":aid+1,"recipient_name":customer_name(uid),"recipient_phone":f"09{uid:08d}",
+                                "address_text":f"{uid:03d} đường Thử Nghiệm, TP. Hồ Chí Minh","is_default":False,"user_id":uid}
     # Quotas are real records; AVAILABLE demo grants remain even for exhausted definitions.
     for index, definition in enumerate(rules["vouchers"],1):
         state = definition["scenario"]
         start,end = ((7,37) if state=="scheduled" else (-60,-30) if state=="expired" else (-400,30))
-        yield "vouchers", {"id":index,"code":definition["code"],"title":"Educational "+definition["scenario"],
+        yield "vouchers", {"id":index,"code":definition["code"],"title":VOUCHER_TITLES[state],
                            "discount_type":definition["type"],"discount_value":definition["value"],
                            "minimum_subtotal":definition["minimum"],"maximum_discount":definition.get("maximum_discount"),
                            "valid_from":stamp(anchor+timedelta(days=start)),"valid_until":stamp(anchor+timedelta(days=end)),
@@ -351,10 +383,10 @@ def resolved_graph(root, anchor: datetime, private_password: str):
         completed_at=placed+timedelta(hours=24) if status=="COMPLETED" else None
         cancelled_at=placed+timedelta(minutes=30) if status=="CANCELLED" else None
         yield "orders",{"id":oid,"customer_id":uid,"order_number":f"DEMO-{oid:08d}","placed_at":stamp(placed),"status":status,
-                        "recipient_name_snapshot":f"Synthetic Customer {uid:03d}","recipient_phone_snapshot":f"09{uid:08d}",
-                        "delivery_address_snapshot":f"Educational demo address {uid:03d}, Ho Chi Minh City",
+                        "recipient_name_snapshot":customer_name(uid),"recipient_phone_snapshot":f"09{uid:08d}",
+                        "delivery_address_snapshot":customer_address(uid),
                         "completed_at":stamp(completed_at) if completed_at else None,"cancelled_at":stamp(cancelled_at) if cancelled_at else None,
-                        "cancellation_reason":"Synthetic cancellation" if cancelled_at else None}
+                        "cancellation_reason":"Khách hàng đặt nhầm sản phẩm." if cancelled_at else None}
         for item in order["items"]:
             item_id+=1
             yield "order_items", {"id":item_id,"order_id":oid,"product_variant_id":item["product_variant_id"],"quantity":item["quantity"]}
@@ -362,7 +394,7 @@ def resolved_graph(root, anchor: datetime, private_password: str):
                 review_id+=1
                 reviewed=completed_at+timedelta(hours=1)
                 yield "product_reviews",{"id":review_id,"order_item_id":item_id,"author_id":uid,"product_id":item["product_id"],
-                                         "rating":item["rating"],"comment":f"Synthetic educational purchase review: {item['rating']}/5.",
+                                         "rating":item["rating"],"comment":f"Đánh giá mẫu: {item['rating']}/5 sao.",
                                          "created_at":stamp(reviewed),"updated_at":stamp(reviewed)}
         # Lower-bound subtotal remains eligible even under maximum approved 30% sale.
         subtotal_lower=sum(int(variants_by_id[i["product_variant_id"]]["base_price"])*i["quantity"]*70//100 for i in order["items"])
@@ -415,14 +447,19 @@ def resolved_graph(root, anchor: datetime, private_password: str):
         categories=sorted({p['category_label'] for p in products})
         category=categories[(uid-1)%len(categories)]
         interest=sorted(p['id'] for p in products if p['category_label']==category)
-        query=' '.join(__import__('re').findall(r'[a-z]+',category.lower()))
+        query = CATEGORY_SEARCH_QUERIES[category]
+        # Match the application's Vietnamese search normalization for these seed phrases.
+        normalized_query = "".join(
+            char for char in unicodedata.normalize("NFD", query.replace("đ", "d"))
+            if not unicodedata.combining(char)
+        )
         for j in range(30):
             identity=[uid,j]
             kind=("PRODUCT_VIEW","SEARCH","PRODUCT_CLICK")[j%3]
             yield "user_behavior_events",{"id":logical_uuid("event",identity),"customer_id":uid,"event_type":kind,
                                           "product_id":None if kind=="SEARCH" else interest[(uid*13+j)%len(interest)],
                                           "search_query":query if kind=="SEARCH" else None,
-                                          "normalized_query":query if kind=="SEARCH" else None,
+                                          "normalized_query":normalized_query if kind=="SEARCH" else None,
                                           "client_event_id":logical_uuid("client-event",identity),
                                           "source_context":"PRODUCT_LIST" if kind=="PRODUCT_CLICK" else None,
                                           "occurred_at":stamp(anchor-timedelta(hours=j*23+uid))}

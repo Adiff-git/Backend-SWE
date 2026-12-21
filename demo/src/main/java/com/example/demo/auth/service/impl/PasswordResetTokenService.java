@@ -41,7 +41,7 @@ public class PasswordResetTokenService {
         Optional<Long> id = users.resolveSecurityIdentifier(email == null || !email.contains("@") ? "" : email);
         if (id.isEmpty()) return Optional.empty();
         var user = users.getUserEntityForUpdate(id.get());
-        if (user.getAccountStatus() != AccountStatus.ACTIVE || user.getEmail() == null) return Optional.empty();
+        if (user.getAccountStatus() != AccountStatus.ACTIVE || user.getEmail() == null || user.getPassword() == null) return Optional.empty();
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         String token = generate();
         Instant expiresAt = now.plus(LIFETIME);
@@ -60,7 +60,7 @@ public class PasswordResetTokenService {
         Long owner = tokens.findUserId(hash, now).orElseThrow(PasswordResetTokenService::invalid);
         var user = users.getUserEntityForUpdate(owner);
         if (tokens.consume(hash, now).isEmpty()) throw invalid();
-        if (user.getAccountStatus() != AccountStatus.ACTIVE) throw invalid();
+        if (user.getAccountStatus() != AccountStatus.ACTIVE || user.getPassword() == null) throw invalid();
         users.replaceEncodedPassword(owner, newPasswordHash);
         sessions.revokeAll(owner, now);
     }

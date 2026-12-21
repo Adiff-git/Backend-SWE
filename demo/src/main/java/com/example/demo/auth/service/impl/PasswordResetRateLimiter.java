@@ -39,6 +39,15 @@ public class PasswordResetRateLimiter {
         hit("submit-ip:" + ip, perIp);
     }
 
+    void checkInitialPasswordRequest(String ip, Long owner) {
+        hit("initial-request-ip:" + ip, perIp);
+        hit("initial-request-owner:" + owner, perEmail);
+    }
+
+    void checkInitialPasswordSubmit(String ip) {
+        hit("initial-submit-ip:" + ip, perIp);
+    }
+
     private void hit(String key, int limit) {
         if (limit <= 0) return;
         long now = clock.millis();
