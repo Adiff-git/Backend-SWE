@@ -75,7 +75,7 @@ public class AdminCategoryServiceImpl implements AdminCategoryService {
     @Override public void delete(UUID id,long version,long taxonomy){
         CatalogAggregateMutation.requireCompatibleTransaction();transactions.executeWithoutResult(status->{
             compare(taxonomy,revisions.lockTaxonomy(true),true);compare(version,revisions.lockVersions(Resource.CATEGORY,List.of(id),true).get(id),false);
-            Category category=fresh(id);if(queries.categoryReferenced(id))throw new AdminCatalogException(409,"CATALOG_DEPENDENCY_CONFLICT","Category still has Products or child Categories");
+            Category category=fresh(id);if(queries.categoryReferenced(id))throw new AdminCatalogException(409,"CATALOG_DEPENDENCY_CONFLICT","Category still has Products, child Categories, or Vouchers");
             Map<String,BindingScope> before=queries.bindings();revisions.claimTaxonomy(taxonomy);revisions.claim(Resource.CATEGORY,id,version);revisions.refresh(category);
             categories.delete(category);categories.flush();validateChangedBindings(before,queries.bindings());
         });

@@ -27,6 +27,11 @@ public interface PasswordResetTokenRepository extends JpaRepository<PasswordRese
     int deleteForUser(Long userId);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(value = "DELETE FROM password_reset_tokens WHERE expires_at<:cutoff", nativeQuery = true)
-    int deleteExpired(Instant cutoff);
+    @Query(value = """
+            DELETE FROM password_reset_tokens WHERE id IN (
+                SELECT id FROM password_reset_tokens WHERE expires_at <= :cutoff
+                ORDER BY expires_at, id LIMIT :batchSize FOR UPDATE SKIP LOCKED
+            )
+            """, nativeQuery = true)
+    int deleteExpired(Instant cutoff, int batchSize);
 }

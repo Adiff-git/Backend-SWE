@@ -44,7 +44,7 @@ public class UserServiceImpl implements UserService {
     }
     public PrivateUserResponse getCurrentUser(Long actorId) {
         User user=getUserEntity(actorId);
-        return converter.toPrivate(user,attachedImage(user));
+        return converter.toPrivate(user,attachedImage(user),rolesOf(actorId));
     }
     public PublicUserResponse getUser(Long id) {
         User user=getUserEntity(id);
@@ -67,7 +67,14 @@ public class UserServiceImpl implements UserService {
         if(request.getGender()!=null) user.setGender(request.getGender());
         if(request.getDateOfBirth()!=null) user.setDateOfBirth(request.getDateOfBirth());
         repository.flush();
-        return converter.toPrivate(user,image);
+        return converter.toPrivate(user,image,rolesOf(actorId));
+    }
+    private java.util.List<String> rolesOf(Long id) {
+        return repository.findAuthorities(id).stream()
+                .filter(authority -> authority != null && authority.startsWith("ROLE_"))
+                .distinct()
+                .sorted()
+                .toList();
     }
     private com.example.demo.media.dto.response.ImageAccessResponse attachedImage(User user) {
         return user.getProfileImageId()==null ? null : media.getAttachedImage(user.getProfileImageId());
@@ -99,10 +106,10 @@ public class UserServiceImpl implements UserService {
         if(!repository.findAuthorities(user.getId()).contains("ROLE_USER"))throw new IllegalStateException("Default role is unavailable");
         return user.getId();
     }
-    @Transactional public void deactivateAccount(Long id) {
+    @Transactional public void deactivateAccount(Long id, java.time.Instant at) {
         User user=getUserEntityForUpdate(id);
         user.setAccountStatus(com.example.demo.user.enums.AccountStatus.INACTIVE);
-        user.setDeactivatedAt(java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+        user.setDeactivatedAt(at.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         repository.flush();
     }
     @Transactional public void reactivateAccount(Long id) {

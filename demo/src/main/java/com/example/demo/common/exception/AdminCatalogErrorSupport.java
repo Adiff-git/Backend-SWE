@@ -25,7 +25,7 @@ public class AdminCatalogErrorSupport {
             Map.entry("uk_product_images_object_key", "CATALOG_GALLERY_CONFLICT"));
     private static final Set<String> DEPENDENCIES = Set.of("fk_products_category_id", "products_brand_id_fkey",
             "fk_categories_parent_category_id", "fk_product_variants_product_id", "fk_product_images_product_id",
-            "fk_product_image_uploads_product_image_id");
+            "fk_product_image_uploads_product_image_id", "vouchers_category_id_fkey");
     private static final Set<String> VALIDATION = Set.of("ct_product_variants_integrity", "ct_categories_hierarchy_integrity",
             "ck_categories_name_key", "ck_brands_name_key", "ck_product_variants_price_whole_finite",
             "ck_product_variants_technical_specifications", "ck_product_images_active_primary", "ck_product_images_display_order",
@@ -34,6 +34,9 @@ public class AdminCatalogErrorSupport {
     private final ApiErrorFactory factory;
 
     public ApiError from(Exception failure, String path) {
+        if (failure instanceof com.example.demo.media.exception.UploadStateConflictException uploadConflict) {
+            return coded(uploadConflict.getStatus(), "CATALOG_GALLERY_CONFLICT", uploadConflict.getMessage(), path);
+        }
         if (failure instanceof ApplicationException app) {
             ApiError error = coded(app.getStatus(), app.getCode() == null ? defaultCode(app.getStatus()) : app.getCode(), app.getMessage(), path);
             app.getProperties().forEach((key, value) -> { if (SAFE_PROPERTIES.contains(key)) error.setProperty(key, value); });

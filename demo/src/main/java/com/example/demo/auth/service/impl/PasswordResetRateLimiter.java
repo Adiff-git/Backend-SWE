@@ -2,25 +2,27 @@ package com.example.demo.auth.service.impl;
 
 import com.example.demo.auth.exception.IdentityException;
 import java.time.Clock;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.time.Duration;
+import java.util.LinkedHashMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/**
- * Fixed-window limits for the unauthenticated reset endpoints, in memory per node. Requests count whether or not the
- * email exists. Edge limits at the proxy remain the primary defense.
- */
+/** Per-node fixed-window counters with independent capacity for each key type. */
 @Component
 public class PasswordResetRateLimiter {
-    private static final long WINDOW_MILLIS = 60 * 60 * 1000L;
-    private static final int MAX_TRACKED = 10_000;
+    private static final long WINDOW_MILLIS = Duration.ofHours(1).toMillis();
+    private static final int MAX_TRACKED_PER_TYPE = 10_000;
     private final Clock clock;
     private final int perIp;
     private final int perEmail;
-    private final Map<String, Window> windows = new ConcurrentHashMap<>();
+    private final LinkedHashMap<String, Window> requestIps = new LinkedHashMap<>();
+    private final LinkedHashMap<String, Window> requestEmails = new LinkedHashMap<>();
+    private final LinkedHashMap<String, Window> submitIps = new LinkedHashMap<>();
+    private final LinkedHashMap<String, Window> initialRequestIps = new LinkedHashMap<>();
+    private final LinkedHashMap<String, Window> initialRequestOwners = new LinkedHashMap<>();
+    private final LinkedHashMap<String, Window> initialSubmitIps = new LinkedHashMap<>();
 
-    private record Window(long start, int count) {}
+    private record Window(long startedAt, int count) {}
 
     public PasswordResetRateLimiter(Clock clock,
             @Value("${security.password-reset.ip-limit-per-hour:30}") int perIp,
@@ -30,30 +32,42 @@ public class PasswordResetRateLimiter {
         this.perEmail = perEmail;
     }
 
-    void checkRequest(String ip, String email) {
-        hit("request-ip:" + ip, perIp);
-        hit("request-email:" + email, perEmail);
-    }
-
-    void checkSubmit(String ip) {
-        hit("submit-ip:" + ip, perIp);
-    }
-
-    void checkInitialPasswordRequest(String ip, Long owner) {
-        hit("initial-request-ip:" + ip, perIp);
-        hit("initial-request-owner:" + owner, perEmail);
-    }
-
-    void checkInitialPasswordSubmit(String ip) {
-        hit("initial-submit-ip:" + ip, perIp);
-    }
-
-    private void hit(String key, int limit) {
-        if (limit <= 0) return;
+    synchronized void checkRequest(String ip, String email) {
         long now = clock.millis();
-        if (windows.size() > MAX_TRACKED) windows.entrySet().removeIf(e -> now - e.getValue().start() >= WINDOW_MILLIS);
-        Window window = windows.merge(key, new Window(now, 1),
-                (old, fresh) -> now - old.start() >= WINDOW_MILLIS ? fresh : new Window(old.start(), old.count() + 1));
-        if (window.count() > limit) throw new IdentityException(429, "RATE_LIMITED", "Too many attempts. Try again later");
+        hit(requestIps, ip, perIp, now);
+        hit(requestEmails, email, perEmail, now);
+    }
+
+    synchronized void checkSubmit(String ip) {
+        hit(submitIps, ip, perIp, clock.millis());
+    }
+
+    synchronized void checkInitialPasswordRequest(String ip, Long owner) {
+        long now = clock.millis();
+        hit(initialRequestIps, ip, perIp, now);
+        hit(initialRequestOwners, String.valueOf(owner), perEmail, now);
+    }
+
+    synchronized void checkInitialPasswordSubmit(String ip) {
+        hit(initialSubmitIps, ip, perIp, clock.millis());
+    }
+
+    private static void hit(LinkedHashMap<String, Window> windows, String key, int limit, long now) {
+        if (limit <= 0) return;
+        while (!windows.isEmpty() && now - windows.firstEntry().getValue().startedAt() >= WINDOW_MILLIS) {
+            windows.pollFirstEntry();
+        }
+        Window current = windows.get(key);
+        if (current == null) {
+            if (windows.size() >= MAX_TRACKED_PER_TYPE) throw rateLimited();
+            windows.put(key, new Window(now, 1));
+        } else {
+            if (current.count() >= limit) throw rateLimited();
+            windows.put(key, new Window(current.startedAt(), current.count() + 1));
+        }
+    }
+
+    private static IdentityException rateLimited() {
+        return new IdentityException(429, "RATE_LIMITED", "Too many attempts. Try again later");
     }
 }

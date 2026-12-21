@@ -27,6 +27,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 })
 class AdminInventoryConcurrencyIT extends PostgresTestSupport {
     @Autowired AdminInventoryMutationService service;
+    @Autowired com.example.demo.inventory.repository.AdminInventoryReadRepository reads;
+    @Autowired com.example.demo.inventory.service.InventoryService storefrontInventory;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate transactions;
     @Autowired jakarta.persistence.EntityManager entities;
@@ -394,5 +396,59 @@ class AdminInventoryConcurrencyIT extends PostgresTestSupport {
 
     private long stock(UUID variant) {
         return jdbc.queryForObject("SELECT stock FROM inventory_balances WHERE product_variant_id=?", Long.class, variant);
+    }
+
+    @Test
+    void activeVnpayHoldsCountAgainstAdminAvailabilityAndEnforceReservationFloorWithoutDoubleDeduction() {
+        var fixture = transactions.execute(status -> com.example.demo.fixture.checkout.CheckoutFixtures.scenario(entities));
+        UUID variant = fixture.variant();
+        com.example.demo.fixture.inventory.InventoryFixtures.supplyStock(jdbc, variant, 10);
+
+        // Place a 2-unit COD order (reserved = 2) and create a 4-unit ACTIVE VNPAY hold (held = 4)
+        checkout.checkout(fixture.owner(), "Hold_floor_cod_key_01",
+                new com.example.demo.checkout.dto.request.CheckoutRequest(fixture.address(), 1L, null));
+        long session = com.example.demo.fixture.checkout.VnpayPaymentFixtures.session(jdbc, fixture.owner());
+        jdbc.update("""
+                INSERT INTO checkout_holds(session_id, cart_item_id, product_variant_id, quantity, state, created_at)
+                VALUES (?, 999999, ?, 4, 'ACTIVE', now())
+                """, session, variant);
+
+        var observed = reads.detail(variant);
+        assertThat(observed.onHand()).isEqualTo("10");
+        assertThat(observed.reserved()).isEqualTo("6");
+        assertThat(observed.available()).isEqualTo("4");
+        assertThat(storefrontInventory.getAvailability(java.util.List.of(variant)).get(variant).getAvailableQuantity())
+                .isEqualTo(4L);
+
+        // Reducing by 5 would drop onHand to 5 < 6 (2 reserved + 4 held) -> 409 RESERVATION_FLOOR
+        assertThatThrownBy(() -> service.execute(1L, new AdminInventoryCommand(
+                UUID.randomUUID(), variant, OperationType.CORRECTION, -5, "Recount below hold floor")))
+                .isInstanceOf(AdminInventoryException.class)
+                .satisfies(ex -> {
+                    AdminInventoryException aie = (AdminInventoryException) ex;
+                    assertThat(aie.getStatus()).isEqualTo(409);
+                    assertThat(aie.getProperties()).containsEntry("onHand", "10")
+                            .containsEntry("reserved", "6").containsEntry("available", "4");
+                });
+
+        // Reducing by 4 drops onHand to 6 == 6 -> allowed, available becomes 0
+        var adjusted = service.execute(1L, new AdminInventoryCommand(
+                UUID.randomUUID(), variant, OperationType.CORRECTION, -4, "Recount to exact floor"));
+        assertThat(adjusted.onHandAfter()).isEqualTo("6");
+        assertThat(adjusted.availableAfter()).isEqualTo("0");
+
+        // Converting the hold into a reservation does not double-deduct
+        jdbc.update("UPDATE checkout_holds SET state='CONVERTED', resolved_at=now() WHERE session_id=?", session);
+        transactions.executeWithoutResult(s -> {
+            long order = com.example.demo.fixture.inventory.InventoryFixtures.order(jdbc, fixture.owner(), true, variant, 4);
+            long item = jdbc.queryForObject("SELECT id FROM order_items WHERE order_id=?", Long.class, order);
+            long balanceId = jdbc.queryForObject("SELECT id FROM inventory_balances WHERE original_variant_id=?", Long.class, variant);
+            com.example.demo.fixture.inventory.InventoryFixtures.activeReservation(jdbc, order, item, balanceId, variant, 4);
+            jdbc.update("UPDATE inventory_balances SET reserved = reserved + 4 WHERE id=?", balanceId);
+        });
+        var postConversion = reads.detail(variant);
+        assertThat(postConversion.onHand()).isEqualTo("6");
+        assertThat(postConversion.reserved()).isEqualTo("6");
+        assertThat(postConversion.available()).isEqualTo("0");
     }
 }

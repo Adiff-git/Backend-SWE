@@ -110,14 +110,45 @@ public class OrderCancellationServiceImpl implements OrderCancellationService {
 
     @Override @Transactional(isolation = Isolation.READ_COMMITTED)
     public CancellationRequestResponse reject(long admin, long requestId, String reason) {
+        if (reason != null && reason.indexOf('\0') >= 0) throw new InvalidOrderRequestException();
         Order order = lockOrderOf(requestId);
         var request = requests.lock(requestId).orElseThrow(OrderNotFoundException::new);
         String normalized = reason == null || reason.isBlank() ? null : reason.strip();
-        if (normalized != null && normalized.codePointCount(0, normalized.length()) > 500) throw new InvalidOrderRequestException();
+        if (normalized != null && (normalized.indexOf('\0') >= 0 || normalized.codePointCount(0, normalized.length()) > 500)) {
+            throw new InvalidOrderRequestException();
+        }
         if (request.state().equals("REJECTED")) return request; // the same decision returns the recorded request
         if (!request.state().equals("REQUESTED") || order.getStatus() != OrderStatus.CONFIRMED) throw new OrderConflictException();
         requests.rejected(requestId, admin, normalized, clock.instant().truncatedTo(ChronoUnit.MICROS));
         return requests.find(requestId).orElseThrow();
+    }
+
+    @Override @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void cancelPaidOrderByAdmin(long admin, Order order, String reason) {
+        String normalized = reason == null || reason.isBlank() ? null : reason.strip();
+        if (normalized == null || normalized.indexOf('\0') >= 0 || normalized.codePointCount(0, normalized.length()) > 500) {
+            throw new InvalidOrderRequestException();
+        }
+        if (order.getStatus() == OrderStatus.CANCELLED) return;
+        if (order.getStatus() != OrderStatus.PENDING && order.getStatus() != OrderStatus.CONFIRMED) {
+            throw new OrderConflictException();
+        }
+        var open = requests.lockOpen(order.getId());
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        if (now.isBefore(order.getPlacedAt())) throw new OrderConflictException();
+        if (order.isInventoryManaged()) {
+            var seed = converter.toInventorySeed(order, items.findDetails(order.getId()));
+            inventory.releaseReservations(new ResolutionCommand(order.getId(), now, seed.getItems().stream()
+                    .map(item -> new ReservationLine(item.getId(), item.getVariantId(), item.getQuantity())).toList()));
+        }
+        order.cancel(now, normalized);
+        orders.flush();
+        var cash = orders.cashPayable(order.getId());
+        Long points = orders.pointsUsed(order.getId());
+        long credit = (points == null ? 0L : points) + (cash == null ? 0L : cash.longValueExact());
+        if (credit <= 0) throw new OrderConflictException();
+        var entry = wallet.refundOrder(order.getCustomerId(), credit, order.getId(), admin);
+        open.ifPresent(req -> requests.refunded(req.id(), admin, entry.getId(), credit, now));
     }
 
     @Override @Transactional(readOnly = true)

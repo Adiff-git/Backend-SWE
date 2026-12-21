@@ -6,8 +6,26 @@ import com.example.demo.auth.service.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 class AuthCleanupIT extends AuthPostgresTestSupport {
+    @org.springframework.beans.factory.annotation.Autowired
+    com.example.demo.auth.service.impl.PasswordResetTokenService resetTokens;
     @Autowired AuthTransactionService commands;
     @Autowired AuthSessionService sessionService;
+    @Test void resetTokenCleanup_shouldKeepCurrentTokens() throws Exception {
+        register("Alice");
+        register("Bob");
+        assertThat(resetTokens.issueFor("alice@example.com")).isPresent();
+        assertThat(resetTokens.issueFor("bob@example.com")).isPresent();
+        jdbc.update("""
+                UPDATE password_reset_tokens SET expires_at=now()-interval '1 minute'
+                WHERE user_id=(SELECT id FROM users WHERE email='alice@example.com')
+                """);
+        new com.example.demo.auth.config.AuthCleanupScheduler(sessionService, commands,
+                java.time.Clock.systemUTC(), resetTokens).cleanupPasswordResetTokens();
+        assertThat(jdbc.queryForList("""
+                SELECT u.email FROM password_reset_tokens t JOIN users u ON u.id=t.user_id
+                """, String.class)).containsExactly("bob@example.com");
+    }
+
     @Test void execute_shouldDeleteExpiredFamilyAndPreservesActiveConsumedHistory() throws Exception {
         Pair expired=register("Expired");
         Long owner=users.findAll().getFirst().getId();
@@ -32,7 +50,7 @@ class AuthCleanupIT extends AuthPostgresTestSupport {
         jdbc.update("INSERT INTO authentication_sessions(id,user_id,created_at,expires_at) SELECT gen_random_uuid(),?,date_trunc('second',CURRENT_TIMESTAMP)-INTERVAL '8 days',date_trunc('second',CURRENT_TIMESTAMP)-INTERVAL '1 day' FROM generate_series(1,100)",owner);
         commands.cleanupOwner(owner,Instant.now());
         assertThat(sessions.count()).isEqualTo(1);
-        new com.example.demo.auth.config.AuthCleanupScheduler(sessionService,commands,java.time.Clock.systemUTC()).cleanup();
+        new com.example.demo.auth.config.AuthCleanupScheduler(sessionService,commands,java.time.Clock.systemUTC(),resetTokens).cleanup();
         assertThat(sessions.count()).isZero();
         assertThat(credentials.count()).isZero();
     }

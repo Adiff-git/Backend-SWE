@@ -17,7 +17,7 @@ class AdminInventoryQueryBudgetIT {
                 .withCommand("postgres", "-c", "shared_preload_libraries=pg_stat_statements")) {
             database.start();
             var source = new DriverManagerDataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword());
-            Flyway.configure().dataSource(source).target("32").load().migrate();
+            Flyway.configure().dataSource(source).load().migrate();
             var jdbc = new JdbcTemplate(source);
             jdbc.execute("CREATE EXTENSION pg_stat_statements");
             var repository = new AdminInventoryReadRepository(JdbcClient.create(source));

@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PasswordResetTokenService {
     /** A Reset link is valid for 30 minutes. */
     static final Duration LIFETIME = Duration.ofMinutes(30);
+    public static final int CLEANUP_BATCH_SIZE = 500;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     /** What the mailer needs to send a link. */
@@ -35,13 +36,13 @@ public class PasswordResetTokenService {
     private final AuthSessionService sessions;
     private final Clock clock;
 
-    /** Gives an active account a new Reset link, replacing the last one. Unknown, passwordless-email or inactive accounts get nothing. */
+    /** Replaces the outstanding reset link for an eligible account. */
     @Transactional
     public Optional<IssuedReset> issueFor(String email) {
         Optional<Long> id = users.resolveSecurityIdentifier(email == null || !email.contains("@") ? "" : email);
         if (id.isEmpty()) return Optional.empty();
         var user = users.getUserEntityForUpdate(id.get());
-        if (user.getAccountStatus() != AccountStatus.ACTIVE || user.getEmail() == null || user.getPassword() == null) return Optional.empty();
+        if (!eligible(user) || !email.equalsIgnoreCase(user.getEmail())) return Optional.empty();
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         String token = generate();
         Instant expiresAt = now.plus(LIFETIME);
@@ -59,15 +60,19 @@ public class PasswordResetTokenService {
         String hash = hash(token);
         Long owner = tokens.findUserId(hash, now).orElseThrow(PasswordResetTokenService::invalid);
         var user = users.getUserEntityForUpdate(owner);
-        if (tokens.consume(hash, now).isEmpty()) throw invalid();
-        if (user.getAccountStatus() != AccountStatus.ACTIVE || user.getPassword() == null) throw invalid();
+        if (!eligible(user) || tokens.consume(hash, clock.instant()).isEmpty()) throw invalid();
         users.replaceEncodedPassword(owner, newPasswordHash);
         sessions.revokeAll(owner, now);
     }
 
     @Transactional
     public int deleteExpired() {
-        return tokens.deleteExpired(clock.instant().minus(Duration.ofDays(1)));
+        return tokens.deleteExpired(clock.instant(), CLEANUP_BATCH_SIZE);
+    }
+
+    private static boolean eligible(com.example.demo.user.entity.User user) {
+        return user.getAccountStatus() == AccountStatus.ACTIVE && user.getEmail() != null
+                && user.getEmailVerifiedAt() != null && user.getPassword() != null;
     }
 
     private static IdentityException invalid() {

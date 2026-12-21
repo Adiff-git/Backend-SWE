@@ -2,8 +2,8 @@
 
 ## Collaborator setup
 
-This branch includes migrations through V55. Demo setup requires a V55 artifact
-approved for the matching helper. The existing demo-v9 release targets V1–V40.
+This branch includes migrations through V57. Demo setup uses the approved
+`demo-v11` artifact.
 See [the bootstrap maintainer sequence](tools/demo-bootstrap/README.md#maintainer-sequence).
 For standalone application configuration, see the [Product Sharing integration guide](docs/product-sharing/frontend-integration.md).
 
@@ -41,7 +41,7 @@ Edit it and supply the following private values:
 | `LOCAL_DB_PASSWORD` | A private password for your local PostgreSQL instance |
 | `JWT_SECRET` | A random secret of at least 32 bytes |
 | `DEMO_BOOTSTRAP_PASSWORD` | Private password for the 12 customer demo logins, up to 72 UTF-8 bytes |
-| `DEMO_BOOTSTRAP_ADMIN_PASSWORD` | Separate private password for `demo_admin` on V55, up to 72 UTF-8 bytes |
+| `DEMO_BOOTSTRAP_ADMIN_PASSWORD` | Separate private password for `demo_admin`, up to 72 UTF-8 bytes |
 
 Use the following dedicated demo settings. Add any missing entries if your
 configuration example predates the bootstrap implementation:
@@ -51,7 +51,7 @@ COMPOSE_PROJECT_NAME=backend-swe-demo
 LOCAL_DB_NAME=backend_demo
 LOCAL_DB_USER=backend
 LOCAL_STORAGE_BUCKET=backend-demo-images
-DEMO_BOOTSTRAP_ARTIFACT=.private/demo-bootstrap/artifacts/demo-v10
+DEMO_BOOTSTRAP_ARTIFACT=.private/demo-bootstrap/artifacts/demo-v11
 SERVER_PORT=18081
 LOCAL_DB_PORT=55433
 LOCAL_STORAGE_PORT=14567
@@ -67,12 +67,13 @@ configuration before enabling them.
 
 ### 3. Obtain the private demo inputs
 
-Ask the maintainer for the approved source checkout and frozen artifact through
-the team's private sharing channel. They are not supplied by a normal Git clone:
+The setup launcher fetches the pinned source checkout and the approved artifact
+from Catalog-Data. Use the team's approved repository access. The launcher
+installs the inputs at these locations:
 
 ```text
 data/Catalog-Data/                         # Source Git checkout, including .git
-.private/demo-bootstrap/artifacts/demo-v10/ # Complete approved V55 artifact directory
+.private/demo-bootstrap/artifacts/demo-v11/ # Complete approved V57 artifact directory
 ```
 
 The source checkout must be at commit
@@ -153,7 +154,7 @@ Example demo usernames include `demo_browse`, `demo_variants`, `demo_cart`,
 `demo_checkout`, `demo_stock`, `demo_vouchers`, `demo_orders`, `demo_cancellation`,
 `demo_reviews`, `demo_wishlist`, `demo_history` and `demo_behavior`. They share
 the locally configured demo password. The other 488 synthetic customers have no
-password login. The V55 bootstrap also provisions `demo_admin` with the separately
+password login. The bootstrap also provisions `demo_admin` with the separately
 configured administrator password. Customer APIs return the current user's
 records and enforce the existing permissions.
 
@@ -421,7 +422,7 @@ Fresh mode does not provide automatic backups or an undo mechanism.
 The selected demo artifact is configured in `.env.local`:
 
 ```dotenv
-DEMO_BOOTSTRAP_ARTIFACT=.private/demo-bootstrap/artifacts/demo-v10
+DEMO_BOOTSTRAP_ARTIFACT=.private/demo-bootstrap/artifacts/demo-v11
 ```
 
 Changing this value alone does not replace the existing database.
@@ -456,7 +457,7 @@ To switch to another approved and compatible artifact:
 Do not assume that every downloaded artifact version is compatible with
 the current backend implementation.
 
-### Upgrading an Older Demo Installation to V55
+### Upgrading an Older Demo Installation to V57
 
 Collaborators who previously initialized an older demo release may encounter
 `DATASET_INCOMPATIBLE` after updating the repository.
@@ -465,10 +466,10 @@ If you do not need to preserve your previous demo activity:
 
 1. Update Backend-SWE to the current implementation.
 2. Preserve your existing `.env.local` and private credentials.
-3. Install the approved V55 artifact and select it in `.env.local`:
+3. Install the approved V57 artifact and select it in `.env.local`:
 
    ```dotenv
-   DEMO_BOOTSTRAP_ARTIFACT=.private/demo-bootstrap/artifacts/demo-v10
+   DEMO_BOOTSTRAP_ARTIFACT=.private/demo-bootstrap/artifacts/demo-v11
    ```
 
 4. Back up incompatible source checkouts or artifact directories if necessary,

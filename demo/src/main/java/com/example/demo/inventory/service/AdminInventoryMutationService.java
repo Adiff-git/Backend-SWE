@@ -86,18 +86,24 @@ public class AdminInventoryMutationService {
         long before = balance.getStock();
         long reserved = balance.getReserved();
         if (reserved < 0 || before < reserved) throw new IllegalStateException("Invalid inventory counters");
-        if (command.delta() < reserved - before) {
+        long held = balances.findHeld(List.of(command.variantId())).stream()
+                .filter(h -> balance.getOriginalVariantId().equals(h.getOriginalVariantId()))
+                .mapToLong(InventoryBalanceRepository.HeldRow::getHeld)
+                .findFirst()
+                .orElse(0L);
+        long committed = Math.addExact(reserved, held);
+        if (command.delta() < committed - before) {
             throw new AdminInventoryException(409, "RESERVATION_FLOOR", "Adjustment would fall below reserved stock",
-                    Map.of("onHand", Long.toString(before), "reserved", Long.toString(reserved),
-                            "available", Long.toString(before - reserved)));
+                    Map.of("onHand", Long.toString(before), "reserved", Long.toString(committed),
+                            "available", Long.toString(Math.max(0L, before - committed))));
         }
         if (command.delta() > Long.MAX_VALUE - before) throw AdminInventoryValidator.invalidQuantity();
         long after = before + command.delta();
         int updated = jdbc.sql("UPDATE inventory_balances SET stock = ? WHERE id = ? AND stock = ? AND reserved = ?")
                 .param(after).param(balance.getId()).param(before).param(reserved).update();
         if (updated != 1) throw concurrent();
-        AdminInventoryOperation operation = journal.insert(actor, command, balance.getId(), before, after, reserved,
-                clock.instant().truncatedTo(ChronoUnit.MICROS));
+        AdminInventoryOperation operation = journal.insert(actor, command, balance.getId(), before, after,
+                Math.min(before, committed), clock.instant().truncatedTo(ChronoUnit.MICROS));
         if (operation == null) throw new JournalCollision();
         return operation;
     }

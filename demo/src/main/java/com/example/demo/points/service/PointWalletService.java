@@ -12,9 +12,14 @@ import java.util.List;
 public interface PointWalletService {
     record LedgerPage(List<PointLedgerEntry> items, int page, int size, long totalElements) {}
 
+    record WalletSnapshot(long balance, LedgerPage ledger) {}
+
     long balance(long userId);
 
     LedgerPage ledger(long userId, int page, int size);
+
+    /** Read balance and a ledger page from the same repeatable-read snapshot so concurrent writes cannot skew them. */
+    WalletSnapshot view(long userId, int page, int size);
 
     /** Spend points on an order that already exists (COD). Throws {@code INSUFFICIENT_POINTS}. */
     PointLedgerEntry spendForOrder(long userId, long amount, long orderId);

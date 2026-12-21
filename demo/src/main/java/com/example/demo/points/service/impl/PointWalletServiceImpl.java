@@ -29,9 +29,16 @@ public class PointWalletServiceImpl implements PointWalletService {
         return ledger.balance(userId).orElseThrow(PointsUserNotFoundException::new);
     }
 
-    @Override @Transactional(readOnly = true)
+    @Override @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public LedgerPage ledger(long userId, int page, int size) {
         return new LedgerPage(ledger.page(userId, size, (long) page * size), page, size, ledger.count(userId));
+    }
+
+    @Override @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public WalletSnapshot view(long userId, int page, int size) {
+        long currentBalance = ledger.balance(userId).orElseThrow(PointsUserNotFoundException::new);
+        LedgerPage currentPage = new LedgerPage(ledger.page(userId, size, (long) page * size), page, size, ledger.count(userId));
+        return new WalletSnapshot(currentBalance, currentPage);
     }
 
     @Override

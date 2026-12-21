@@ -32,7 +32,7 @@ public class CatalogTaxonomyQueries {
                 .setParameter("name",name).setParameter("parent",parent).setParameter("exclude",exclude).getSingleResult();
     }
     public boolean brandNameExists(String name,UUID exclude){return (Boolean)entities.createNativeQuery("SELECT EXISTS(SELECT 1 FROM brands WHERE catalog_name_key(name)=catalog_name_key(:name) AND (CAST(:exclude AS uuid) IS NULL OR id<>CAST(:exclude AS uuid)))").setParameter("name",name).setParameter("exclude",exclude).getSingleResult();}
-    public boolean categoryReferenced(UUID id){return (Boolean)entities.createNativeQuery("SELECT EXISTS(SELECT 1 FROM products WHERE category_id=:id) OR EXISTS(SELECT 1 FROM categories WHERE parent_category_id=:id)").setParameter("id",id).getSingleResult();}
+    public boolean categoryReferenced(UUID id){return (Boolean)entities.createNativeQuery("SELECT EXISTS(SELECT 1 FROM products WHERE category_id=:id) OR EXISTS(SELECT 1 FROM categories WHERE parent_category_id=:id) OR EXISTS(SELECT 1 FROM vouchers WHERE category_id=:id)").setParameter("id",id).getSingleResult();}
     public boolean brandReferenced(UUID id){return (Boolean)entities.createNativeQuery("SELECT EXISTS(SELECT 1 FROM products WHERE brand_id=:id)").setParameter("id",id).getSingleResult();}
     public Set<UUID> descendants(UUID id){
         List<?> rows=entities.createNativeQuery("WITH RECURSIVE d(id) AS (SELECT id FROM categories WHERE id=:id UNION SELECT c.id FROM categories c JOIN d ON c.parent_category_id=d.id) SELECT id FROM d ORDER BY id").setParameter("id",id).getResultList();

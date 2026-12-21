@@ -51,6 +51,19 @@ class AdminTaxonomyServiceIT extends AdminCatalogIntegrationSupport {
         UUID archived=draft().getId();transition(archived,Action.ARCHIVE);
         assertThatThrownBy(()->categories.delete(category,0,topology())).isInstanceOf(AdminCatalogException.class);
         assertThat(jdbc.queryForObject("SELECT category_id FROM products WHERE id=?",UUID.class,archived)).isEqualTo(category);
+
+        UUID voucherCat=category("VoucherScoped",null);
+        jdbc.update("""
+                INSERT INTO vouchers(code,title,discount_type,discount_value,category_id)
+                VALUES ('CAT_VOUCHER_1','Category Voucher','FIXED_AMOUNT',10000,?)
+                """, voucherCat);
+        assertThatThrownBy(()->categories.delete(voucherCat,0,topology()))
+                .isInstanceOf(AdminCatalogException.class)
+                .satisfies(ex -> assertThat(((AdminCatalogException) ex).getCode()).isEqualTo("CATALOG_DEPENDENCY_CONFLICT"));
+        assertThat(categories.get(voucherCat).getCategory().getId()).isEqualTo(voucherCat);
+        jdbc.update("UPDATE vouchers SET category_id=NULL WHERE code='CAT_VOUCHER_1'");
+        categories.delete(voucherCat,0,topology());
+        assertThatThrownBy(()->categories.get(voucherCat)).isInstanceOf(AdminCatalogException.class);
     }
     @Test void moveMakingInvalidFactsApplicable_shouldRollBackTreeAndAllRevisions(){
         UUID generic=category("Other",null);UUID product=publishedGenericInvalidFact(generic);

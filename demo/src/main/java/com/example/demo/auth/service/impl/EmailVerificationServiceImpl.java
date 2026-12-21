@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class EmailVerificationServiceImpl implements EmailVerificationService {
     private final EmailVerificationChallengeRepository challenges;
     private final UserService users;
+    private final com.example.demo.auth.repository.PasswordResetTokenRepository resetTokens;
     private final IdentityProofService proofs;
     private final IdentityCommandService commands;
     private final VerificationMailService mail;
@@ -90,6 +91,7 @@ public class EmailVerificationServiceImpl implements EmailVerificationService {
                 if(challenge.getPurpose()==EmailVerificationChallenge.Purpose.REGISTRATION && (!challenge.getDestination().equals(user.getEmail()) || user.getEmailVerifiedAt()!=null))throw invalid();
                 users.replaceVerifiedEmail(owner,challenge.getDestination(),clock.instant());if(proof!=null)recent.consume(proof);
                 challenge.setActive(false);challenge.setCodeMac(null);challenge.setConsumedAt(clock.instant());mail.supersede(id);challenges.flush();
+                if (challenge.getPurpose() == EmailVerificationChallenge.Purpose.EMAIL_CHANGE) resetTokens.deleteForUser(owner);
                 return IdentityCommandOutcome.accepted(new VerifiedEmailResponse(challenge.getDestination(),true));
             });
             if(!result.isAccepted())throw invalid();return result.getValue();
