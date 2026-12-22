@@ -78,7 +78,8 @@ public class ChatService {
         answer.answer(),
         answer.catalogVerified(),
         products,
-        answer.pendingActions());
+        answer.pendingActions(),
+        answer.quickReplies());
   }
 
   /** Product cards are optional: a hydration problem never fails the answer. */

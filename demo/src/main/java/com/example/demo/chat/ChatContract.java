@@ -26,6 +26,7 @@ public final class ChatContract {
 
   public static final int MAX_PRODUCT_CARDS = 3;
   public static final int MAX_PENDING_ACTIONS = 3;
+  public static final int MAX_QUICK_REPLIES = 6;
 
   public enum Role {
     user,
@@ -46,16 +47,36 @@ public final class ChatContract {
       String answer,
       boolean catalogVerified,
       List<ProductListingItem> products,
-      List<PendingAction> pendingActions) {}
+      List<PendingAction> pendingActions,
+      List<String> quickReplies) {
+    public ChatResponse(
+        String requestId,
+        String sessionId,
+        String answer,
+        boolean catalogVerified,
+        List<ProductListingItem> products,
+        List<PendingAction> pendingActions) {
+      this(requestId, sessionId, answer, catalogVerified, products, pendingActions, List.of());
+    }
+  }
 
   /** Result of the AI call, already checked against the AI response contract. */
   public record AiAnswer(
       String answer,
       boolean catalogVerified,
       List<UUID> productIds,
-      List<PendingAction> pendingActions) {
+      List<PendingAction> pendingActions,
+      List<String> quickReplies) {
     public AiAnswer(String answer, boolean catalogVerified, List<UUID> productIds) {
-      this(answer, catalogVerified, productIds, List.of());
+      this(answer, catalogVerified, productIds, List.of(), List.of());
+    }
+
+    public AiAnswer(
+        String answer,
+        boolean catalogVerified,
+        List<UUID> productIds,
+        List<PendingAction> pendingActions) {
+      this(answer, catalogVerified, productIds, pendingActions, List.of());
     }
   }
 

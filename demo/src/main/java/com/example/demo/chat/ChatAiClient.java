@@ -163,8 +163,28 @@ public class ChatAiClient {
       productIds.add(id);
     }
     var pendingActions = parsePendingActions(root.get("pending_actions"));
+    var quickReplies = parseQuickReplies(root.get("quick_replies"));
     return new AiAnswer(
-        answer.stringValue(), verified.booleanValue(), List.copyOf(productIds), pendingActions);
+        answer.stringValue(),
+        verified.booleanValue(),
+        List.copyOf(productIds),
+        pendingActions,
+        quickReplies);
+  }
+
+  private static List<String> parseQuickReplies(JsonNode rawReplies) {
+    if (rawReplies == null || rawReplies.isNull() || !rawReplies.isArray()) return List.of();
+    var replies = new ArrayList<String>(Math.min(rawReplies.size(), ChatContract.MAX_QUICK_REPLIES));
+    for (var item : rawReplies) {
+      if (replies.size() >= ChatContract.MAX_QUICK_REPLIES) break;
+      if (item != null && item.isString()) {
+        String text = item.stringValue().strip();
+        if (!text.isEmpty() && !replies.contains(text)) {
+          replies.add(text);
+        }
+      }
+    }
+    return List.copyOf(replies);
   }
 
   private static List<ChatContract.PendingAction> parsePendingActions(JsonNode rawActions) {
