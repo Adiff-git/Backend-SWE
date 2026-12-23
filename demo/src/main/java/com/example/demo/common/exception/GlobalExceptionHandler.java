@@ -5,6 +5,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -35,6 +36,10 @@ public class GlobalExceptionHandler {
             }
         }
         return response(factory.create(400,"Invalid input",request.getRequestURI(),Map.of()));
+    }
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+    public ResponseEntity<Void> notAcceptable(HttpMediaTypeNotAcceptableException failure) {
+        return ResponseEntity.status(406).build();
     }
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> failure(Exception failure,HttpServletRequest request) {
