@@ -47,4 +47,17 @@ class UserImageControllerTest {
         mvc.perform(put("/api/me").with(jwt()).contentType("application/json").content("{\"profileImageId\":null}"))
                 .andExpect(status().isForbidden());
     }
+    @ParameterizedTest @ValueSource(strings = {"abcxyz", "12345", "0123 456 789", "+", "0123456789012345"})
+    void update_shouldRejectInvalidPhoneNumberBeforeService(String phone) throws Exception {
+        mvc.perform(put("/api/me").with(jwt().authorities(new SimpleGrantedAuthority("MANAGE_USER_PROFILE")))
+                .contentType("application/json").content("{\"phoneNumber\":\"" + phone + "\"}"))
+                .andExpect(status().isBadRequest());
+        org.mockito.Mockito.verifyNoInteractions(users);
+    }
+    @ParameterizedTest @ValueSource(strings = {"0123456789", "+84123456789"})
+    void update_shouldAcceptValidPhoneNumber(String phone) throws Exception {
+        mvc.perform(put("/api/me").with(jwt().authorities(new SimpleGrantedAuthority("MANAGE_USER_PROFILE")))
+                .contentType("application/json").content("{\"phoneNumber\":\"" + phone + "\"}"))
+                .andExpect(status().isOk());
+    }
 }
