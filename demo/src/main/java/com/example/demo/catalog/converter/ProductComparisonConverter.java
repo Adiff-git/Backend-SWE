@@ -5,6 +5,7 @@ import com.example.demo.catalog.dto.response.ProductComparison.Cell;
 import com.example.demo.catalog.repository.CatalogDetailVariantRow;
 import com.example.demo.catalog.search.SpecificationFilterRegistry;
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -28,12 +29,24 @@ public class ProductComparisonConverter {
 
     public List<Attribute> attributes(List<CatalogDetailVariantRow> variants) {
         List<Map<?, ?>> facts = variants.stream().map(this::facts).toList();
-        Map<String, String> present = new TreeMap<>();
-        LABELS.forEach((key, label) -> {
-            if (facts.stream().anyMatch(values -> values.get(key) != null)) present.put(key, label);
-        });
+        // Canonical keys first (alphabetical), then free-form keys (alphabetical).
+        Map<String, String> present = new TreeMap<>(Comparator
+                .<String, Boolean>comparing(key -> !LABELS.containsKey(key)).thenComparing(Comparator.naturalOrder()));
+        facts.forEach(values -> values.forEach((key, value) -> {
+            if (key instanceof String name && value != null) present.putIfAbsent(name, LABELS.getOrDefault(name, label(name)));
+        }));
         return present.entrySet().stream().map(entry -> new Attribute(entry.getKey(), entry.getValue(),
                 facts.stream().map(values -> cell(entry.getKey(), values.get(entry.getKey()))).toList())).toList();
+    }
+
+    private static final java.util.Set<String> ACRONYMS =
+            java.util.Set.of("cpu", "gpu", "ram", "rom", "ssd", "hdd", "os", "usb", "nfc", "hdmi");
+
+    private String label(String key) {
+        String text = java.util.Arrays.stream(key.split("_")).filter(word -> !word.isEmpty())
+                .map(word -> ACRONYMS.contains(word.toLowerCase()) ? word.toUpperCase() : word)
+                .collect(java.util.stream.Collectors.joining(" "));
+        return text.isEmpty() ? key : Character.toUpperCase(text.charAt(0)) + text.substring(1);
     }
 
     private Map<?, ?> facts(CatalogDetailVariantRow variant) {
@@ -50,7 +63,14 @@ public class ProductComparisonConverter {
             case "refresh_rate" -> "Hz";
             default -> null;
         } : definition.unit();
-        if (expected == null) return new Cell(raw, null, null);
+        if (expected == null) {
+            // Free-form key: pass {value, unit} quantities through unconverted; never guess units for strings.
+            if (!LABELS.containsKey(key) && raw instanceof Map<?, ?> q && q.get("value") instanceof Number n
+                    && q.get("unit") instanceof String u) {
+                return new Cell(raw, new BigDecimal(n.toString()).stripTrailingZeros(), u);
+            }
+            return new Cell(raw, null, null);
+        }
         if (raw instanceof Map<?, ?> quantity && quantity.get("value") instanceof Number number
                 && quantity.get("unit") instanceof String unit) {
             return quantity(raw, new BigDecimal(number.toString()), unit, expected);
